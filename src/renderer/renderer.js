@@ -12,8 +12,10 @@
   const el = { hello: $('hello'), ask: $('ask'), askInput: $('askInput'), askGo: $('askGo'), status: $('status'), card: $('card'),
     cardIcon: $('cardIcon'), cardName: $('cardName'), cardMeta: $('cardMeta'), cardReason: $('cardReason'),
     cardSnippet: $('cardSnippet'), cardTerms: $('cardTerms'), cardTimer: $('cardTimer'),
-    cardPreview: $('cardPreview'), cardImg: $('cardImg'), cardPreviewNote: $('cardPreviewNote'), cardRetry: $('cardRetry'), cardNo: $('cardNo'), cardUndo: $('cardUndo'), shelf: $('shelf') };
-  let liveOn = false, shelfItems = [];
+    cardPreview: $('cardPreview'), cardImg: $('cardImg'), cardPreviewNote: $('cardPreviewNote'), cardRetry: $('cardRetry'), cardNo: $('cardNo'), cardUndo: $('cardUndo'), shelf: $('shelf'),
+    grip: $('grip'), cardHead: $('cardHead'), cardHow: $('cardHow'), askMic: $('askMic'), askEar: $('askEar'), offer: $('offer'), offerText: $('offerText'), offerYes: $('offerYes'), offerNo: $('offerNo') };
+  let liveOn = false, shelfItems = [], nestSet = null;
+  const can = { carry: false, sets: false, talk: false }; let keyName = 'Ctrl+Alt+B'; // the tools you've switched on (settings)
 
   // ---------- state ----------
   const c = { x: 0, y: 0, facing: -1, pose: 'rest', poseAt: performance.now(), rig: null, nod: 0, flap: 0, carrying: false, blink: 0,
@@ -150,12 +152,13 @@
   async function runTrip(tripMode, task, excludes, o) {
     if (mode !== 'idle' && mode !== 'present') return;
     o = o || {};
-    const invited = o.invited != null ? !!o.invited : tripMode === 'task'; // is he going because you said so?
+    const invited = o.invited != null ? !!o.invited : tripMode === 'task' || tripMode === 'set'; // is he going because you said so?
     hideCard(false); hideStatus(); el.hello.classList.add('hidden'); clearTimeout(waitTimer);
     trip = { mode: tripMode, task, excludes: excludes || [], invited: o.recall ? o.recall.invited : invited, recalled: !!o.recall, id: Date.now() };
     mode = 'trip'; placeShelf();
     const l = L(), P = PACE[pace] || PACE.moderate; beat = P.flap;
-    const fetchP = (o.recall ? bridge.recall(o.recall.id).then((p) => (p && !p.gone ? { found: true, proposal: p } : { found: false, gone: true }))
+    const fetchP = (tripMode === 'set' ? bridge.gather({ subject: o.subject, task })
+      : o.recall ? bridge.recall(o.recall.id).then((p) => (p && !p.gone ? { found: true, proposal: p } : { found: false, gone: true }))
       : bridge.fetch({ mode: tripMode, task: task || null, exclude: trip.excludes, invited })).catch((e) => ({ found: false, error: String(e) }));
 
     c.lookDir = 0; c.facing = -1; stir();
@@ -175,10 +178,10 @@
     const res = await fetchP;
     const left = floor - (performance.now() - t0); if (left > 0) await wait(left);
     clearTimeout(circling); if (orbit) { orbit.done = true; await wait(160); }
-    const previewP = res.found && bridge.preview ? bridge.preview(res.proposal.id).catch(() => null) : Promise.resolve(null);
+    const previewP = res.found && res.proposal && bridge.preview ? bridge.preview(res.proposal.id).catch(() => null) : Promise.resolve(null);
 
     if (invited) glint(vp);
-    c.visible = true; c.carrying = !!res.found;
+    c.visible = true; c.carrying = res.set ? res.set.count : !!res.found;
     const m = L(), near = calm && calm.matches ? 1 : 1.62, X2 = m.standX, Y2 = m.perchY; // how close he swoops before landing
     setPose('fly');
     await flight(invited
@@ -188,6 +191,10 @@
     c.x = X2; c.y = Y2; c.scale = 1; c.view = 'side';
     await land(!invited);
 
+    if (res.set) { // the whole set goes straight into the nest, opened out, because you asked for it
+      setPose('lay'); await wait(420); c.carrying = false; mode = 'idle'; trip = null; pinNest(); bridge.setDown(res.set.id); syncInteractive(); return;
+    }
+    if (tripMode === 'set') { trip.mode = 'task'; trip.task = o.subject; if (res.found) res.proposal.reason = 'Just the one for ' + shorten(o.subject) + '.'; }
     if (res.found) {
       trip.proposal = res.proposal; trip.alternativesLeft = res.alternativesLeft; trip.previewP = previewP;
       if (invited) { mode = 'present'; setPose('offer'); const mine = trip; await wait(160); if (mode !== 'present' || trip !== mine) return; // you may have waved him off already
@@ -197,7 +204,7 @@
     else {
       setPose('shrug');
       const more = (excludes || []).length > 0;
-      showStatus(res.error ? 'Something went wrong. Check the log.' : res.gone ? 'That file isn\u2019t there any more.' : more ? 'Nothing better than that.' : tripMode === 'task' ? 'Couldn\u2019t find it. Right-click me if I missed one.' : 'That was the best I had.', more ? 7000 : 4200, more && !res.gone && past.length ? { label: 'Bring the last one back', fn: undo } : null);
+      showStatus(res.error ? 'Something went wrong. Check the log.' : res.gone ? 'That file isn\u2019t there any more.' : more ? 'Nothing better than that.' : tripMode === 'set' ? 'Nothing here goes with ' + shorten(o.subject) + '.' : tripMode === 'task' ? 'Couldn\u2019t find it. Right-click me if I missed one.' : 'That was the best I had.', more ? 7000 : 4200, more && !res.gone && past.length ? { label: 'Bring the last one back', fn: undo } : null);
       mode = 'idle'; trip = null;
     }
     syncInteractive();
@@ -296,11 +303,11 @@
     cardRemaining = ms; cardShownAt = performance.now();
     el.card.style.setProperty('--present-ms', ms + 'ms');
     el.card.classList.remove('paused'); void el.card.offsetWidth; el.card.classList.add('counting');
-    clearTimeout(cardTimer); cardTimer = setTimeout(() => decide('ignore'), ms);
+    clearTimeout(cardTimer); cardTimer = setTimeout(() => { if (!lifting) decide('ignore'); }, ms);
   }
   function pauseCardTimer() { if (!cardTimer) return; clearTimeout(cardTimer); cardTimer = null; cardRemaining -= performance.now() - cardShownAt;
     const sx = Math.max(0, cardRemaining / (presentTimeoutSec * 1000)); el.card.classList.remove('counting'); el.card.classList.add('paused'); el.cardTimer.style.transform = 'scaleX(' + sx + ')'; }
-  function resumeCardTimer() { if (cardTimer || mode !== 'present') return; el.cardTimer.style.transform = ''; startCardTimer(Math.max(3000, cardRemaining)); }
+  function resumeCardTimer() { if (cardTimer || mode !== 'present' || lifting) return; el.cardTimer.style.transform = ''; startCardTimer(Math.max(3000, cardRemaining)); }
   function hideCard(fly) { clearTimeout(cardTimer); cardTimer = null; if (el.card.classList.contains('hidden')) return; el.card.classList.remove('in', 'counting', 'paused'); el.card.classList.add(fly ? 'fly' : 'out'); clearTimeout(hideTimer); hideTimer = setTimeout(() => { el.card.classList.add('hidden'); syncInteractive(); }, 560); }
 
   async function decide(outcome) {
@@ -309,8 +316,8 @@
     // a file you called back and then let fade: you only wanted another look, so nothing is said about it
     if (!(was.recalled && outcome === 'ignore')) bridge.decide({ id: p.id, outcome });
     remember(was); stir();
-    if (outcome === 'accept' || outcome === 'reveal') {
-      hideCard(true); mode = 'happy'; c.carrying = false; setPose('happy'); shed(3);
+    if (outcome === 'accept' || outcome === 'reveal' || outcome === 'carry') {
+      hideCard(outcome !== 'carry'); mode = 'happy'; c.carrying = false; setPose('happy'); shed(3);
       await wait(1300); if (mode === 'happy') { mode = 'idle'; trip = null; }
     } else if (outcome === 'retry') {
       hideCard(false); await wait(120);
@@ -339,6 +346,36 @@
   // under the pointer, so the click landed on empty screen.
   el.card.addEventListener('mouseleave', resumeCardTimer);
 
+  // ---------- Carry: drag the file itself ----------
+  /* From his beak, from the top of the card, or from the nest, into whatever takes files. The page only says which find;
+     the host looks up the file and starts a real Windows drag (main.js, gofer:carry). Let go anywhere but on him and it
+     counts as used; let go on him, or press Esc, and nothing has happened. */
+  let lifting = false, liftedEl = null;
+  function lift(ids, from) {
+    if (!can.carry || lifting || !ids.length) return;
+    lifting = true; cardPress = false; dragging = null; liftedEl = from; if (from) from.classList.add('lifting');
+    if (mode === 'present' || mode === 'waiting') { pauseCardTimer(); c.carrying = false; }
+    bridge.carry(ids);
+  }
+  function lifts(node, ids) { node.setAttribute('draggable', 'true'); node.addEventListener('dragstart', (e) => { e.preventDefault(); e.stopPropagation(); lift(ids(), node); }); }
+  const held1 = () => (trip && trip.proposal ? [trip.proposal.id] : []);
+  lifts(el.grip, held1); lifts(el.cardHead, held1); lifts(el.cardPreview, held1);
+  el.grip.addEventListener('mousedown', (e) => { if (e.button === 0) e.stopPropagation(); }); // a press on the file isn't a press on him, until you let go without dragging it
+  el.grip.addEventListener('mouseup', (e) => { if (e.button !== 0) return; e.stopPropagation(); if (mode === 'waiting') lookAtIt(); else if (mode === 'present') decide('accept'); });
+  el.grip.addEventListener('contextmenu', (e) => { e.preventDefault(); if (mode === 'present') decide('reveal'); });
+  bridge.on('carried', (r) => {
+    lifting = false; if (liftedEl) liftedEl.classList.remove('lifting'); liftedEl = null;
+    const his = trip && trip.proposal && (r.ids || []).includes(trip.proposal.id);
+    if (r.nest) { if (mode === 'idle') { setPose('happy'); shed(2); } }
+    else if (his && r.out && (mode === 'waiting' || mode === 'present')) { clearTimeout(waitTimer); mode = 'present'; decide('carry'); }
+    else if (his) { c.carrying = true; resumeCardTimer(); }
+    syncInteractive();
+  });
+  function placeGrip() {
+    const show = can.carry && (mode === 'present' || mode === 'waiting') && c.carrying && !lifting; el.grip.classList.toggle('hidden', !show);
+    if (show) { el.grip.style.left = Math.round(c.x - 55) + 'px'; el.grip.style.top = Math.round(c.y - 41) + 'px'; }
+  }
+
   // ---------- ask bubble ----------
   /* He gets up and listens. What you type stays with him until you send him: Enter, Go, or the listen key again.
      Click back into your work and he holds the request, poised, for as long as you like. He never leaves early. */
@@ -347,15 +384,18 @@
   function openAsk() {
     const lying = onBelly();
     mode = 'ask'; held = false; askedAt = performance.now(); stir(); setPose(lying ? 'getup' : 'listen'); c.lookDir = 0; hideStatus(); placeShelf();
-    const l = L(); el.ask.classList.remove('hidden', 'held', 'has');
-    el.ask.style.left = Math.max(8, l.standX - 64 - 316) + 'px'; el.ask.style.top = Math.max(8, l.perchY - 74) + 'px';
+    const l = L(); el.ask.classList.remove('hidden', 'held', 'has', 'ears', 'hearing'); el.offer.classList.add('hidden'); el.askMic.classList.toggle('hidden', !can.talk);
+    if (bridge.offer) bridge.offer().then((o) => { if (!o || mode !== 'ask') return; el.offerText.textContent = 'You\u2019ve kept ' + o.kept + ' of the files I brought. Want me to look for them on my own while you work? I\u2019d wait here until you look at me. I\u2019ll only ask this once.'; el.offer.classList.remove('hidden'); });
+    el.ask.classList.toggle('talks', can.talk); el.ask.style.left = Math.max(8, l.standX - 64 - (can.talk ? 400 : 316)) + 'px'; el.ask.style.top = Math.max(8, l.perchY - 74) + 'px';
     el.askInput.value = ''; focusAsk();
     // Windows sometimes refuses the first request for the keyboard (right after another app opened); ask again.
     setTimeout(() => { if (mode === 'ask' && !held && !document.hasFocus()) focusAsk(); }, 250);
   }
   function focusAsk() { held = false; el.ask.classList.remove('held'); bridge.focus(true); setTimeout(() => el.askInput.focus(), 30); }
-  function closeAsk() { el.ask.classList.add('hidden'); held = false; bridge.focus(false); if (mode === 'ask') { mode = 'idle'; lieDown(); } syncInteractive(); }
-  function go() { const q = request(); if (!q) return closeAsk(); el.ask.classList.add('hidden'); held = false; bridge.focus(false); mode = 'idle'; if (UNDO_WORDS.test(q)) undo(); else runTrip('task', q, []); }
+  function closeAsk() { dropMic(); el.ask.classList.add('hidden'); held = false; bridge.focus(false); if (mode === 'ask') { mode = 'idle'; lieDown(); } syncInteractive(); }
+  function go() { const q = request(); if (!q) return closeAsk(); dropMic(); el.ask.classList.add('hidden'); held = false; bridge.focus(false); mode = 'idle'; if (UNDO_WORDS.test(q)) return undo();
+    const subject = can.sets && window.SetWords ? window.SetWords.subject(q) : null; // "the Riverfest stuff" is a set; "the Riverfest budget" is one file
+    if (subject) runTrip('set', q, [], { subject }); else runTrip('task', q, []); }
   function hold() { if (mode !== 'ask' || held) return; held = true; el.ask.classList.add('held'); setPose('ready'); syncInteractive(); }
   /* the listen key */
   function listenKey() {
@@ -364,12 +404,65 @@
     else if (mode === 'present') decide('ignore').then(() => { if (mode === 'idle') openAsk(); });
     else if ((mode === 'idle' || mode === 'happy') && !dragging) { trip = null; openAsk(); }
   }
-  el.askInput.addEventListener('input', () => { // he nods along as you type, and once there's something to do he's ready to go
+  // ---------- Talk: hold the key and say it ----------
+  /* A tap of the listen key does what it always did. Held for a fifth of a second it opens the microphone, and letting go
+     closes it: it is never on otherwise. What you said becomes words on this computer (src/voice/worker.js), the words go
+     in the box for you to check, and he still waits for your go. */
+  const HOLD_MS = 200, LONGEST_MS = 20000;
+  let mic = null, keyHeld = null, hearSeq = 0;
+  const ear = (text) => { el.askEar.textContent = text || ''; el.ask.classList.toggle('ears', !!text); };
+  function closeMic(m) { if (m.stream) m.stream.getTracks().forEach((t) => t.stop()); if (m.ctx) m.ctx.close().catch(() => {}); m.stream = m.ctx = null; el.ask.classList.remove('hearing'); el.ask.style.removeProperty('--level'); }
+  function dropMic() { hearSeq++; if (mic) { const m = mic; mic = null; m.done = true; clearTimeout(m.limit); closeMic(m); } if (keyHeld) { clearTimeout(keyHeld.timer); keyHeld.dropped = true; } ear(''); }
+  async function openMic() {
+    if (!can.talk || mic || mode !== 'ask') return;
+    const m = mic = { parts: [], n: 0, done: false }; hearSeq++; if (bridge.earsWarm) bridge.earsWarm();
+    try {
+      m.stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false });
+      if (m.done) return closeMic(m);
+      m.ctx = new AudioContext({ sampleRate: 16000 }); await m.ctx.audioWorklet.addModule('mic.js'); if (m.done) return closeMic(m);
+      const node = new AudioWorkletNode(m.ctx, 'mic', { numberOfOutputs: 0 });
+      node.port.onmessage = (e) => { if (!m.stream) return; m.parts.push(e.data); m.n += e.data.length; let s = 0; for (const v of e.data) s += v * v; const lv = Math.min(1, Math.sqrt(s / e.data.length) * 9); el.ask.style.setProperty('--level', lv.toFixed(2)); if (lv > 0.25) c.nod = Math.max(c.nod, 0.5 * lv); };
+      m.ctx.createMediaStreamSource(m.stream).connect(node);
+      el.ask.classList.add('hearing'); ear('Listening. Let go when you\u2019ve said it.'); setPose('listen'); m.limit = setTimeout(shutMic, LONGEST_MS);
+    } catch (e) {
+      if (mic === m) mic = null; const was = m.done; m.done = true; closeMic(m); if (was) return;
+      ear(/NotFound/.test(e.name) ? 'I can\u2019t find a microphone.' : 'Windows won\u2019t let me use the microphone. See Settings \u203a Privacy & security \u203a Microphone.');
+      if (bridge.click) bridge.click({ on: 'mic', failed: String(e && e.name) + ': ' + String(e && e.message) });
+    }
+  }
+  async function shutMic() {
+    const m = mic; if (!m || m.done) return; m.done = true; clearTimeout(m.limit); const mine = ++hearSeq;
+    if (m.stream && m.ctx) await wait(160); // the end of the last word
+    if (mic === m) mic = null; const x = new Float32Array(m.n), rate = m.ctx ? m.ctx.sampleRate : 16000; let o = 0; for (const p of m.parts) { x.set(p, o); o += p.length; } m.parts = []; closeMic(m);
+    if (mine !== hearSeq || mode !== 'ask') return;
+    ear('Writing it down\u2026'); const r = x.length > rate * 0.2 ? await bridge.hear(x, rate).catch(() => ({ text: '' })) : { text: '' };
+    if (mine !== hearSeq || mode !== 'ask') return;
+    if (!r.text) { ear('I didn\u2019t catch that. Hold ' + keyName + ' and say it again.'); return; }
+    el.askInput.value = r.text; el.ask.classList.add('has'); setPose('ready'); ear('Did I hear you right? Enter, Go or ' + keyName + ' sends me.');
+  }
+  function listenDown() {
+    if (!can.talk) return listenKey();
+    const again = mode === 'ask'; if (!again) listenKey(); // up he gets, at once
+    const k = keyHeld = { again, talking: false, dropped: false }; k.timer = setTimeout(() => { if (keyHeld === k && !k.dropped && mode === 'ask') { k.talking = true; openMic(); } }, HOLD_MS);
+  }
+  function listenUp() {
+    const k = keyHeld; keyHeld = null; if (!k) return; clearTimeout(k.timer); if (k.dropped) return;
+    if (k.talking) shutMic(); else if (k.again) listenKey();
+  }
+  bridge.on('listen-down', listenDown); bridge.on('listen-up', listenUp);
+  window.addEventListener('keyup', () => { if (keyHeld && bridge.keyUp) bridge.keyUp(); });
+  el.askMic.addEventListener('mousedown', (e) => { if (e.button !== 0) return; e.preventDefault(); e.stopPropagation(); openMic(); });
+  window.addEventListener('mouseup', () => { if (mic && !keyHeld) shutMic(); }, true);
+  const answerOffer = (yes) => (e) => { e.stopPropagation(); if (e.button !== 0) return; el.offer.classList.add('hidden'); if (yes) { bridge.panelSet('autoMode', true); ear('I will. Switch it off any time under \u201cWhat Dodo can do\u201d.'); } el.askInput.focus(); };
+  for (const [b, yes] of [[el.offerYes, true], [el.offerNo, false]]) { b.addEventListener('mousedown', (e) => { e.preventDefault(); e.stopPropagation(); }); b.addEventListener('mouseup', answerOffer(yes)); }
+
+  el.askInput.addEventListener('input', () => { if (!mic) ear(''); // he nods along as you type, and once there's something to do he's ready to go
+    
     c.nod = 1; const has = !!request(); el.ask.classList.toggle('has', has); if (c.pose !== 'getup' || has) setPose(has ? 'ready' : 'listen');
   });
   el.askInput.addEventListener('focus', () => { if (held) { held = false; el.ask.classList.remove('held'); } });
   el.askInput.addEventListener('blur', () => { // you've gone back to your work: hold the request, or give up if there wasn't one
-    setTimeout(() => { if (mode !== 'ask' || (document.hasFocus() && document.activeElement === el.askInput)) return; if (request()) hold(); else if (performance.now() - askedAt > 900) closeAsk(); }, performance.now() - askedAt < 900 ? 1000 : 120);
+    setTimeout(() => { if (mode !== 'ask' || mic || keyHeld || el.ask.classList.contains('ears') || (document.hasFocus() && document.activeElement === el.askInput)) return; if (request()) hold(); else if (performance.now() - askedAt > 900) closeAsk(); }, performance.now() - askedAt < 900 ? 1000 : 120);
   });
   el.askInput.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') { e.preventDefault(); closeAsk(); }
@@ -405,7 +498,7 @@
     const z = [];
     if (c.visible && mode !== 'trip') { const b = bodyCenter(); z.push([Math.round(b.x - 36), Math.round(b.y - 36), 72, 72]); }
     if (shelfItems.length && mode === 'idle') { const l = L(); z.push([l.standX - 24, l.perchY + 6, 52, 34]); }
-    for (const e of [el.card, el.ask, el.shelf].concat(el.status.classList.contains('act') ? [el.status] : [])) if (!e.classList.contains('hidden')) { const r = e.getBoundingClientRect(); if (r.width) z.push([Math.round(r.left) - 6, Math.round(r.top) - 6, Math.round(r.width) + 12, Math.round(r.height) + 12]); }
+    for (const e of [el.card, el.ask, el.shelf, el.grip].concat(el.status.classList.contains('act') ? [el.status] : [])) if (!e.classList.contains('hidden')) { const r = e.getBoundingClientRect(); if (r.width) z.push([Math.round(r.left) - 6, Math.round(r.top) - 6, Math.round(r.width) + 12, Math.round(r.height) + 12]); }
     if (el.cardUndo && !el.card.classList.contains('hidden') && !el.cardUndo.classList.contains('hidden')) { const r = el.cardUndo.getBoundingClientRect(); z.push([r.left, r.top, r.width, r.height].map(Math.round)); } // inside the card already; listed so the Windows click test can aim at it
     const key = JSON.stringify(z);
     if (key !== lastZones) { lastZones = key; lastZonesAt = now; bridge.hitZones(z); }
@@ -464,30 +557,44 @@
      Rest the pointer on him or the nest and the names open; move away and they fold up again. */
   let nestOpen = false, nestTimer = null, nestBump = 0, eggGrow = 1;
   const eggs = new Map(); // find id -> colour; the egg and its name tag match, and a find keeps its colour
-  bridge.on('live', (s) => { liveOn = !!s.on; if (mode === 'idle') { stir(); setPose('perk'); } if (s.note) showStatus(s.note, 3200); if (!liveOn) renderShelf([]); });
-  bridge.on('shelf', (items) => renderShelf(items || []));
-  function renderShelf(items) {
+  bridge.on('live', (s) => { liveOn = !!s.on; if (mode === 'idle') { stir(); setPose('perk'); } if (s.note) showStatus(s.note, 3200); if (!liveOn) renderShelf({ set: nestSet, live: [] }); });
+  bridge.on('shelf', (n) => renderShelf(n || {}));
+  /* n: { set: { id, title, items } | null, live: [items] } */
+  function renderShelf(n) {
+    nestSet = n.set || null; const found = n.live || [], items = (nestSet ? nestSet.items : []).concat(found);
     if (items.some((it) => !eggs.has(it.id))) { nestBump = 1; eggGrow = 0; if (mode === 'idle' && c.pose !== 'doze') setPose('lay'); }
-    shelfItems = items; if (!items.length) nestOpen = false;
+    shelfItems = items; if (!items.length) { nestOpen = false; nestPinned = 0; }
     for (const id of [...eggs.keys()]) if (!items.some((it) => it.id === id)) eggs.delete(id);
-    for (const it of items) if (!eggs.has(it.id)) eggs.set(it.id, ['red', 'yellow', 'blue'].find((k) => ![...eggs.values()].includes(k)) || 'red');
+    for (const it of items) if (!eggs.has(it.id)) eggs.set(it.id, ['red', 'yellow', 'blue'].map((k) => [k, [...eggs.values()].filter((v) => v === k).length]).sort((a, b) => a[1] - b[1])[0][0]);
     el.shelf.innerHTML = '';
-    if (items.length) { const h = document.createElement('div'); h.className = 'shelf-head'; h.textContent = 'Found while you work'; el.shelf.appendChild(h); }
-    for (const it of items) {
+    if (nestSet) {
+      const h = document.createElement('div'), b = document.createElement('b'); h.className = 'shelf-head set'; b.textContent = nestSet.title; h.append(b, ' \u00b7 ' + nestSet.items.length + (nestSet.items.length === 1 ? ' file' : ' files'));
+      if (can.carry) { h.classList.add('can-carry'); h.title = 'Drag this to take all of them'; const all = nestSet.items.map((it) => it.id); lifts(h, () => all); }
+      el.shelf.appendChild(h); nestSet.items.forEach((it) => el.shelf.appendChild(chipFor(it, true)));
+      const acts = document.createElement('div'); acts.className = 'shelf-acts';
+      const act = (text, cls, fn) => { const b2 = document.createElement('button'); b2.type = 'button'; b2.className = cls; b2.textContent = text; b2.addEventListener('mousedown', (e) => e.stopPropagation()); b2.addEventListener('mouseup', (e) => { e.stopPropagation(); if (e.button === 0) fn(); }); acts.appendChild(b2); };
+      act('Put away', 'clear', () => { bridge.setClear(); if (mode === 'idle') lieDown(); });
+      act(nestSet.items.length === 1 ? 'Open it' : 'Open all ' + nestSet.items.length, 'all', () => { bridge.setOpen(); if (mode === 'idle') { stir(); setPose('happy'); shed(3); } });
+      el.shelf.appendChild(acts);
+    }
+    if (found.length) { const h = document.createElement('div'); h.className = 'shelf-head'; h.textContent = 'Found while you work'; el.shelf.appendChild(h); found.forEach((it) => el.shelf.appendChild(chipFor(it, false))); }
+    placeShelf(); syncInteractive();
+  }
+  /* one row of the nest. A file from a set opens at once, since you asked for it; one he found himself shows its card first. */
+  function chipFor(it, asked) {
       const chip = document.createElement('div'); chip.className = 'chip ' + eggs.get(it.id); chip.title = (it.reason ? it.reason + '\n' : '') + it.path;
       const ext = document.createElement('span'); ext.className = 'cx'; ext.textContent = (it.ext || 'file').replace('.', '').toUpperCase().slice(0, 4);
       const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = it.name;
-      const x = document.createElement('button'); x.className = 'x'; x.type = 'button'; x.textContent = '\u00d7'; x.title = 'Not useful';
+      const x = document.createElement('button'); x.className = 'x'; x.type = 'button'; x.textContent = '\u00d7'; x.title = asked ? 'Doesn\u2019t belong with these' : 'Not useful';
       chip.append(ext, nm, x);
       chip.addEventListener('mousedown', (e) => e.stopPropagation());
       chip.addEventListener('mouseup', (e) => {
         if (e.button !== 0) return; e.stopPropagation();
         if (x.contains(e.target)) { bridge.shelfDrop(it.id); return; }
-        presentFromShelf(it.id);
+        if (asked) bridge.shelfTake(it.id).then((p) => { if (p) bridge.decide({ id: p.id, outcome: 'accept' }); }); else presentFromShelf(it.id);
       });
-      el.shelf.appendChild(chip);
-    }
-    placeShelf(); syncInteractive();
+      if (can.carry) { chip.classList.add('can-carry'); lifts(chip, () => [it.id]); }
+      return chip;
   }
   function placeShelf() {
     const show = shelfItems.length > 0 && mode === 'idle' && nestOpen;
@@ -497,8 +604,11 @@
     el.shelf.style.right = (l.W - (l.standX - 34)) + 'px';
     el.shelf.style.top = Math.max(8, Math.min(l.H - el.shelf.offsetHeight - 8, l.perchY - 6)) + 'px';
   }
+  /* A set you asked for opens by itself, and folds away once you've left it alone for a while. */
+  let nestPinned = 0;
+  function pinNest() { nestOpen = true; const n = nestPinned = Date.now(); setTimeout(() => { if (nestPinned === n) { nestPinned = 0; peekNest(); } }, Math.max(20, presentTimeoutSec * 1.5) * 1000); }
   function peekNest() {
-    const on = mode === 'idle' && shelfItems.length > 0 && (hover || overNest(mouse.x, mouse.y) || (nestOpen && el.shelf.contains(document.elementFromPoint(mouse.x, mouse.y))));
+    const on = mode === 'idle' && shelfItems.length > 0 && (nestPinned || hover || overNest(mouse.x, mouse.y) || (nestOpen && el.shelf.contains(document.elementFromPoint(mouse.x, mouse.y))));
     if (on) { clearTimeout(nestTimer); nestTimer = null; if (!nestOpen) { nestOpen = true; placeShelf(); } }
     else if (nestOpen && !nestTimer) nestTimer = setTimeout(() => { nestTimer = null; nestOpen = false; placeShelf(); syncInteractive(); }, 700); // time to cross the gap
   }
@@ -516,10 +626,13 @@
   bridge.on('resize', () => resize());
   bridge.on('undo', () => undo());
   bridge.on('listen', () => listenKey());
+  function tools(s) { for (const k in can) if (s[k] != null) can[k] = !!s[k]; if (s.key) keyName = s.key; el.card.classList.toggle('can-carry', can.carry); el.cardHow.title = 'Right-click to show it in its folder'; el.cardHow.textContent = can.carry ? 'drag it where you need it' : 'right-click to show in folder';
+    el.ask.querySelector('.typing').textContent = can.talk ? 'Type it, or hold ' + keyName + ' and say it \u00b7 Esc to cancel' : 'He stays put until you press Enter or Go \u00b7 Esc to cancel';
+    if (!can.talk) dropMic(); if (shelfItems.length) renderShelf({ set: nestSet, live: shelfItems.filter((it) => !nestSet || !nestSet.items.includes(it)) }); }
   bridge.on('ask', () => { if (mode === 'waiting') lookAtIt(); else if (mode === 'ask') focusAsk(); else if (mode === 'idle' && !dragging) openAsk(); });
   let lastSentMode = null;
   setInterval(() => { if (mode !== lastSentMode) { lastSentMode = mode; if (bridge.mode) bridge.mode(mode); } }, 400);
-  bridge.on('settings', (s) => { if (s.pace) pace = s.pace; if (s.presentTimeoutSec) presentTimeoutSec = s.presentTimeoutSec; if (s.holdMin) holdMs = s.holdMin * 60000; if (s.eyelineFrac) { eyelineFrac = s.eyelineFrac; if (mode === 'idle') snapToPerch(); } });
+  bridge.on('settings', (s) => { tools(s); if (s.pace) pace = s.pace; if (s.presentTimeoutSec) presentTimeoutSec = s.presentTimeoutSec; if (s.holdMin) holdMs = s.holdMin * 60000; if (s.eyelineFrac) { eyelineFrac = s.eyelineFrac; if (mode === 'idle') snapToPerch(); } });
 
   // ---------- drawing ----------
   function drawCreature(t) {
@@ -544,12 +657,13 @@
     ctx.clearRect(0, 0, l.W, l.H);
     for (let i = puffs.length - 1; i >= 0; i--) { const p = puffs[i]; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 40 * dt; p.life -= dt * 1.6; p.r += 7 * dt; if (p.life <= 0) puffs.splice(i, 1); else CR.drawPuff(ctx, p.x, p.y, p.r, p.life * 0.6); }
     // the nest, then the perch, then him: his perch stays put while he's away, which is how you know he's looking
-    if (shelfItems.length) { nestBump = Math.max(0, nestBump - dt * 2); eggGrow = Math.min(1, eggGrow + dt * 2.2); ctx.save(); ctx.translate(l.standX + 2, l.perchY + 22); CR.drawNest(ctx, shelfItems.slice(0, 3).map((it) => CR.colors[eggs.get(it.id)]), Math.sin(nestBump * 14) * nestBump * 0.25, eggGrow); ctx.restore(); }
+    if (shelfItems.length) { nestBump = Math.max(0, nestBump - dt * 2); eggGrow = Math.min(1, eggGrow + dt * 2.2); ctx.save(); ctx.translate(l.standX + 2, l.perchY + 22); CR.drawNest(ctx, shelfItems.slice(0, 5).map((it) => CR.colors[eggs.get(it.id)]), Math.sin(nestBump * 14) * nestBump * 0.25, eggGrow); ctx.restore(); }
     ctx.save(); ctx.translate(l.W - 2, l.perchY); CR.drawPerch(ctx, { live: liveOn, t }); ctx.restore();
     for (let i = feathers.length - 1; i >= 0; i--) { const s = feathers[i]; s.vy = Math.min(38, s.vy + 90 * dt); s.x += (s.vx + Math.sin(now / 260 + i) * 22) * dt; s.y += s.vy * dt; s.rot += s.vr * dt; s.alpha -= dt * 0.75; if (s.alpha <= 0) feathers.splice(i, 1); else CR.drawFeather(ctx, s); }
     for (let i = glints.length - 1; i >= 0; i--) { const g = glints[i]; g.life -= dt * 3.2; if (g.life <= 0) glints.splice(i, 1); else CR.drawGlint(ctx, g.x, g.y, g.life); }
     if (c.visible) drawCreature(t);
     if (mode === 'present' && !el.card.classList.contains('hidden')) positionCard();
+    placeGrip();
     reportZones(now);
     if (!el.status.classList.contains('hidden') && !indexReady) { el.status.style.left = Math.max(8, l.standX - 66 - el.status.offsetWidth) + 'px'; el.status.style.top = (l.perchY - 50) + 'px'; }
   }
@@ -559,7 +673,7 @@
     resize();
     try {
       const s = await bridge.getState();
-      indexReady = !!s.ready; docCount = s.count || 0; presentTimeoutSec = s.presentTimeoutSec || 14; pace = s.pace || 'moderate'; eyelineFrac = s.eyelineFrac || 0.22; holdMs = (s.holdMin || 10) * 60000; firstRun = !!s.firstRun;
+      indexReady = !!s.ready; docCount = s.count || 0; presentTimeoutSec = s.presentTimeoutSec || 14; pace = s.pace || 'moderate'; eyelineFrac = s.eyelineFrac || 0.22; holdMs = (s.holdMin || 10) * 60000; firstRun = !!s.firstRun; tools(s);
     } catch (e) { /* mock bridges may not implement everything */ }
     snapToPerch();
     if (!indexReady) { setPose('read'); showStatus('Reading your folders…', 0); }
@@ -568,5 +682,5 @@
   })();
 
   // expose a little for the demo page
-  window.__gofer = { runTrip, undo, state: () => mode, play: (n) => { if (mode !== 'idle' || !CR.PHASES[n]) return; stir(); setPose(n); if (!CR.PHASES[n].once || n === 'getup' || n === 'oops') { clearTimeout(poseTimer); poseTimer = setTimeout(() => { if (mode === 'idle' && c.pose === n) lieDown(); }, CR.PHASES[n].once || 6000); } }, pose: () => c.pose, where: () => [c.x, c.y, c.scale, c.view, c.visible, c.pose], setHoldMs: (ms) => { holdMs = ms; } };
+  window.__gofer = { runTrip, undo, lift: () => lift(held1(), el.cardHead), ask: () => (mode === 'ask' ? { text: el.askInput.value, ear: el.askEar.textContent, mic: !!mic } : null), state: () => mode, play: (n) => { if (mode !== 'idle' || !CR.PHASES[n]) return; stir(); setPose(n); if (!CR.PHASES[n].once || n === 'getup' || n === 'oops') { clearTimeout(poseTimer); poseTimer = setTimeout(() => { if (mode === 'idle' && c.pose === n) lieDown(); }, CR.PHASES[n].once || 6000); } }, pose: () => c.pose, where: () => [c.x, c.y, c.scale, c.view, c.visible, c.pose], setHoldMs: (ms) => { holdMs = ms; } };
 })();

@@ -27,6 +27,9 @@ function ico(sizes) {
 }
 const out = (f, buf) => { fs.writeFileSync(path.join(ROOT, f), buf); console.log('  ' + f + '  ' + buf.length + ' bytes'); };
 out('assets/icon-256.png', icon(256, 256, whole));
+/* what you see under the pointer while you carry a file out of his beak */
+function sheet(w, h) { const cv = createCanvas(w, h), x = cv.getContext('2d'); CR.drawPaper(x, w / 2, h * 0.14, 0.05, h / 32); return cv.toBuffer('image/png'); }
+out('assets/carry.png', sheet(36, 44)); out('assets/carry@2x.png', sheet(72, 88));
 out('assets/tray.png', icon(16, 16, head)); out('assets/tray@2x.png', icon(32, 32, head));
 out('buildres/icon.png', icon(512, 512, whole));
 out('buildres/icon.ico', ico([16, 24, 32, 48, 64, 128, 256]));

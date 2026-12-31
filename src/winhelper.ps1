@@ -28,6 +28,7 @@ public static class DodoHelper {
   [DllImport("user32.dll")] static extern int GetMessage(out MSG m, IntPtr h, uint a, uint b);
   [DllImport("user32.dll")] static extern bool TranslateMessage(ref MSG m);
   [DllImport("user32.dll")] static extern IntPtr DispatchMessage(ref MSG m);
+  [DllImport("user32.dll")] static extern short GetAsyncKeyState(int vk);
   [StructLayout(LayoutKind.Sequential)] public struct MSG { public IntPtr hwnd; public uint message; public IntPtr wParam; public IntPtr lParam; public uint time; public int x; public int y; }
 
   const uint EVENT_SYSTEM_FOREGROUND = 0x0003;
@@ -113,6 +114,14 @@ public static class DodoHelper {
     return "";
   }
 
+  // Watch a single key we were told is down (the listen key, or the mouse button during a drag) and say when it is let go.
+  // It looks at that key and Escape, nothing else, and only until the release.
+  static void WatchKey(string id, int vk) {
+    bool esc = false; int waited = 0;
+    while ((GetAsyncKeyState(vk) & 0x8000) != 0 && waited < 60000) { if ((GetAsyncKeyState(0x1B) & 0x8000) != 0) esc = true; Thread.Sleep(20); waited += 20; }
+    Emit("{\"t\":\"up\",\"id\":\"" + Esc(id) + "\",\"esc\":" + (esc ? "true" : "false") + "}");
+  }
+
   static void ReadStdin() {
     string line;
     while ((line = Console.In.ReadLine()) != null) {
@@ -124,6 +133,9 @@ public static class DodoHelper {
         t.SetApartmentState(ApartmentState.MTA); t.IsBackground = true; t.Start();
         if (!t.Join(2500)) src = "timeout";
         Emit("{\"t\":\"text\",\"id\":\"" + Esc(id) + "\",\"src\":\"" + Esc(src) + "\",\"text\":\"" + Esc(txt) + "\"}");
+      } else if (line.StartsWith("watch ")) {
+        string[] a = line.Split(' '); int vk;
+        if (a.Length == 3 && Int32.TryParse(a[2], out vk)) { string wid = a[1]; Thread w = new Thread(delegate () { WatchKey(wid, vk); }); w.IsBackground = true; w.Start(); }
       } else if (line == "ping") {
         Emit("{\"t\":\"pong\"}");
       } else if (line == "quit") break;

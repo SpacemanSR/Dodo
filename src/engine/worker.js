@@ -22,6 +22,8 @@ const handlers = {
   async opened(a) { (a.items || [a]).forEach((o) => engine.opened(o.path, o.ts, o.src)); return true; },
   async outcome(a) { return engine.outcome(a.id, a.outcome); },
   async withdraw(a) { return engine.withdraw(a.id); },
+  async gather(a) { return engine.gather(a); },
+  async heard(a) { return engine.heard(a.text); },
   async forget() { return engine.forget(); },
   async stats() { return Object.assign(engine.stats(), { summary: engine.summary() }); },
   async rescan(a) { engine.scan({ full: !!(a && a.full) }); return true; },

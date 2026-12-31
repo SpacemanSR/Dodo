@@ -47,6 +47,9 @@
     ctx.restore();
   }
 
+  /* what he's holding: true or 1 is one sheet, more is a small fanned stack */
+  function drawHeld(ctx, x, y, angle, n) { const k = Math.min(3, n === true ? 1 : n || 1); for (let i = k - 1; i >= 0; i--) drawPaper(ctx, x, y, angle + (i === 0 ? 0 : i === 1 ? 0.2 : -0.18), 1); }
+
   /* a shape in one colour with a white tip */
   function tipped(ctx, pts, fill, tx, ty, r) {
     path(ctx, pts, true); ctx.fillStyle = fill; ctx.fill();
@@ -225,7 +228,7 @@
 
     ctx.save(); headTurn();
     // the file hangs from the beak, behind its tip, and stays upright however he holds his head
-    if (p.carrying) { const sway = air ? 0.45 + sin((p.flap || 0) * 0.5) * 0.1 : sin(t * 1.9) * 0.03; drawPaper(ctx, 33, -33.5, sway - r.tilt - r.lean, 1); }
+    if (p.carrying) { const sway = air ? 0.45 + sin((p.flap || 0) * 0.5) * 0.1 : sin(t * 1.9) * 0.03; drawHeld(ctx, 33, -33.5, sway - r.tilt - r.lean, p.carrying); }
     // beak: long, deep, with the bulb and hook at the tip
     const o = r.beak * 4;
     shape(ctx, [[15, -40], [24, -33.5 + o, 32, -34.5 + o], [27, -40 + o * 0.4, 16, -42]], C.yellowDark, 1.8);
@@ -287,7 +290,7 @@
     if (p.away) { ctx.save(); ctx.translate(0, -16); ctx.rotate(Math.sin((p.flap || 0) * 0.5) * 0.07); tailFan(ctx); ctx.restore(); }
     else {
       ctx.save(); ctx.beginPath(); ctx.ellipse(0, -44, 10.4, 10.4, 0, 0, Math.PI * 2); ctx.clip(); ellipse(ctx, 0, -40, 9.5, 9, C.face, null); ctx.restore();
-      if (p.carrying) drawPaper(ctx, 0, -30, Math.sin((p.flap || 0) * 0.5) * 0.09, 1);
+      if (p.carrying) drawHeld(ctx, 0, -30, Math.sin((p.flap || 0) * 0.5) * 0.09, p.carrying);
       for (const d of [-1, 1]) eye(ctx, d * 6.4, -47, 3.9, 4.4, { lid: 0, blink: p.blink || 0, px: -d * 0.8, py: 0.6, pr: 2.1, dir: -d });
       // the beak, foreshortened: the bulb comes first
       const bk = [[0, -46.5], [6.5, -46, 7.5, -38], [7.5, -32, 0, -27.5], [-7.5, -32, -7.5, -38], [-6.5, -46, 0, -46.5]];
@@ -312,11 +315,12 @@
       ellipse(ctx, -48, 3.5, 2.2, 2.2, C.live, null);
     }
   }
-  /* The nest under the perch: one egg for each thing he found but hasn't shown you. Origin = nest rim, centre. */
+  /* The nest under the perch: one egg for each file in it, five at most. Origin = nest rim, centre. */
   function drawNest(ctx, colors, wobble, grow) {
-    const count = colors.length;
-    const xs = count === 1 ? [0] : count === 2 ? [-6, 6] : [-10, 0, 10];
-    xs.slice(0, count).forEach((x, i) => { ctx.save(); ctx.translate(x, -1); ctx.rotate(x * 0.02 + (wobble || 0) * (i % 2 ? 1 : -1)); if (i === 0 && grow != null) { ctx.translate(0, -9 * (1 - grow)); ctx.scale(0.4 + 0.6 * grow, 0.4 + 0.6 * grow); } ellipse(ctx, 0, -4, 5.6, 7.4, colors[i], C.line, 1.7); ellipse(ctx, -1.6, -7, 1.3, 1.9, 'rgba(255,255,255,0.65)', null); ctx.restore(); });
+    const count = Math.min(5, colors.length), xs = [[0], [-6, 6], [-10, 0, 10], [-12.5, -4.2, 4.2, 12.5], [-13.5, -7, 0, 7, 13.5]][count - 1] || [];
+    const back = (i) => count > 3 && i % 2 === 1; // from four up, every other egg sits behind
+    const egg = (x, i) => { ctx.save(); ctx.translate(x, back(i) ? -3.6 : -1); ctx.rotate(x * 0.02 + (wobble || 0) * (i % 2 ? 1 : -1)); if (i === 0 && grow != null) { ctx.translate(0, -9 * (1 - grow)); ctx.scale(0.4 + 0.6 * grow, 0.4 + 0.6 * grow); } ellipse(ctx, 0, -4, 5.6, 7.4, colors[i], C.line, 1.7); ellipse(ctx, -1.6, -7, 1.3, 1.9, 'rgba(255,255,255,0.65)', null); ctx.restore(); };
+    xs.forEach((x, i) => { if (back(i)) egg(x, i); }); xs.forEach((x, i) => { if (!back(i)) egg(x, i); });
     shape(ctx, [[-19, -3], [0, 2, 19, -3], [18, 10, 0, 10], [-18, 10, -19, -3]], C.straw, 1.8);
     ctx.strokeStyle = C.strawDark; ctx.lineWidth = 1.3; ctx.lineCap = 'round';
     ctx.beginPath(); ctx.moveTo(-14, 2); ctx.lineTo(-3, 6); ctx.moveTo(-5, 1.5); ctx.lineTo(9, 5.5); ctx.moveTo(4, 2.5); ctx.lineTo(14, 1.5); ctx.stroke();

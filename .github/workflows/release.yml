@@ -86,6 +86,9 @@ jobs:
           name: model-lock
           path: model.lock.json
 
+      - name: Fetch the pinned speech model
+        run: node tools/fetch-voice.js
+
       - name: Engine tests
         run: node tools/test-engine.js tests/fixtures model
 
@@ -94,6 +97,9 @@ jobs:
 
       - name: Manners tests (refusals, undo, privacy; see docs/behavior.md)
         run: node tools/test-manners.js tests/fixtures model
+
+      - name: Talk tests (recorded requests, heard on this machine)
+        run: node tools/test-voice.js tests/fixtures model
 
       - name: Ranking quality gate
         run: node tools/eval.js --roots tests/fixtures/Documents,tests/fixtures/Desktop --cases tools/cases/fixtures.json --model model --min-top1 0.85
@@ -114,7 +120,7 @@ jobs:
         run: node tools/smoke.js release/win-unpacked/Dodo.exe
 
       - name: Click test (real mouse and keyboard on the packaged app)
-        timeout-minutes: 5
+        timeout-minutes: 9
         shell: powershell
         run: powershell -NoProfile -ExecutionPolicy Bypass -File tools/click-test.ps1 -Exe release/win-unpacked/Dodo.exe
 

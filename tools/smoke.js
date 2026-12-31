@@ -26,8 +26,10 @@ const cmd = dev ? process.execPath : exe;
 const cmdArgs = dev ? [path.join(ROOT, 'node_modules', 'electron', 'cli.js'), '--no-sandbox', ROOT] : [];
 if (!dev && !fs.existsSync(exe)) { console.error('not found: ' + exe); process.exit(1); }
 console.log('launching ' + (dev ? 'dev app' : exe));
+// Talk hears a recording instead of a microphone
+cmdArgs.push('--use-fake-device-for-media-stream', '--use-file-for-fake-audio-capture=' + path.join(ROOT, 'tests', 'voice', 'riverfest-stuff.wav'));
 const child = spawn(cmd, cmdArgs, { env, stdio: 'ignore' });
-const timer = setTimeout(() => { console.error('timed out after 180 s'); child.kill(); }, 180000);
+const timer = setTimeout(() => { console.error('timed out after 240 s'); child.kill(); }, 240000);
 
 child.on('exit', (code) => {
   clearTimeout(timer);
@@ -44,7 +46,7 @@ child.on('exit', (code) => {
     ['meaning search loaded the bundled model', /embedder ready/.test(log)],
     ['meaning-only request found the budget', /fetch task .*→ market_budget\.xlsx/.test(log)],
     ['card was presented', /presenting after \d+ ms; mode present/.test(log)],
-    ['the fetch was kept and logged for learning', /"kept":1/.test(log)],
+    ['the fetch was kept and logged for learning', /"kept":[1-9]/.test(log)],
     ['PDF text was read inside the app (not just its name)', (() => { try { const { DatabaseSync } = require('node:sqlite'); const db = new DatabaseSync(path.join(work, 'data', 'gofer.db'), { readOnly: true }); const r = db.prepare("SELECT MIN(content) c, COUNT(*) n FROM docs WHERE ext = '.pdf'").get(); db.close(); return r.n > 0 && r.c === 1; } catch (e) { return false; } })()],
     ['rule 1: an uninvited find lands and stays quiet', saw(/uninvited: landed true quiet true mode waiting/)],
     ['rule 1: brushing past him opens nothing', saw(/brushed past: still waiting true/)],
@@ -55,7 +57,17 @@ child.on('exit', (code) => {
     ['undo brings the last file back, unmarked, with his learning restored', saw(/undo: brought back true was marked true mark gone true learning restored true/)],
     ['listen key: he holds a request until told to go', saw(/listen key: held the request true left when told true brought market_budget\.xlsx/)],
     ['back at rest he lies on his belly', saw(/at rest he lies down (rest|peer|preen|ruffle)/)],
-    ['the count keeps "never looked at" apart from "no"', (() => { const m = log.match(/"uninvited":\{"seen":(\d+),"kept":(\d+),"unseen":(\d+)/); return !!m && +m[1] === 1 && +m[2] === 0 && +m[3] >= 1; })()]
+    ['the count keeps "never looked at" apart from "no"', (() => { const m = log.match(/"uninvited":\{"seen":(\d+),"kept":(\d+),"unseen":(\d+)/); return !!m && +m[1] === 1 && +m[2] === 0 && +m[3] >= 1; })()],
+    ['quiet by default: Talk, his own trips, live sessions, the log and auto-start are off', (() => { const m = log.match(/panel: starts as (\{.*?\})/); if (!m) return false; const s = JSON.parse(m[1]); return s.carry && s.sets && s.semantic && !s.talk && !s.autoMode && !s.live && !s.searchLog && !s.autostart; })()],
+    ['the panel: clicking a switch changes it and saves it', saw(/after two clicks \{.*"talk":true.*"searchLog":true.*\} saved \[true,true\]/)],
+    ['Talk: a tap of the key never opens the microphone', saw(/a tap only opens the box true mic stayed off true/)],
+    ['Talk: he hears the request, gets the name right, and still waits for go', saw(/mic on while held true off after true heard "bring me the riverfest stuff" still waiting for go true/)],
+    ['Talk: go sends him for it', saw(/talk: brought Riverfest_run_of_show\.docx, todo\.txt/) && saw(/set: put away true/)],
+    ['Carry: the file itself is handed over, and counts as kept', saw(/carry: handed over true counted true/)],
+    ['The Set: several files laid out in the nest', saw(/set: laid out true files [3-5]/)],
+    ['The Set: all of it can be carried at once', saw(/set: all of it can be carried true nest empty after true/)],
+    ['The Set: one click opens every file', (() => { const m = log.match(/one click opened (\d+) of (\d+)/); return !!m && +m[1] > 1 && m[1] === m[2]; })()],
+    ['the offer to go looking on his own comes once, and changes nothing by itself', saw(/offer: shown once true still off until you say so true/)]
   ];
   console.log('\n--- checks ---');
   let ok = true;

@@ -29,9 +29,12 @@ const ghRepo = (process.env.GITHUB_REPOSITORY || (pkg.repository && pkg.reposito
 if (process.env.GOFER_SKIP_MODEL_FETCH) console.log('  • using ./model as-is (GOFER_SKIP_MODEL_FETCH)');
 else sh('node tools/fetch-model.js' + (process.env.CI && fs.existsSync(path.join(ROOT, 'model.lock.json')) ? ' --require-lock' : ''));
 
-// 1) stage: app files + Windows x64 production dependencies + model
+// …and what he hears with (Talk), pinned and verified the same way
+sh('node tools/fetch-voice.js');
+
+// 1) stage: app files + Windows x64 production dependencies + models
 rm(STAGE); fs.mkdirSync(STAGE);
-for (const d of ['src', 'assets', 'model']) fs.cpSync(path.join(ROOT, d), path.join(STAGE, d), { recursive: true });
+for (const d of ['src', 'assets', 'model', 'voice']) fs.cpSync(path.join(ROOT, d), path.join(STAGE, d), { recursive: true });
 fs.writeFileSync(path.join(STAGE, 'package.json'), JSON.stringify({
   name: 'dodo', productName: 'Dodo', version: pkg.version, description: pkg.description, author: { name: 'Mr. Interactive' }, license: 'UNLICENSED',
   main: 'src/main.js', dependencies: pkg.dependencies, repository: pkg.repository

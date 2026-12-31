@@ -76,6 +76,33 @@ const holds = (dir, word) => fs.readdirSync(dir).filter((f) => fs.statSync(path.
   e.close(); e = mk({ keepDetail: true }); e.init(); await e.embedder.load(); await e.search(Object.assign({ mode: 'live' }, secret)); e.db.exec('PRAGMA wal_checkpoint(FULL);');
   ok(holds(data, typed).length > 0, '(control: with developer detail on, the test does see typed text)'); e.close();
 
+  console.log('\nThe Set: files that belong together');
+  const SetWords = require('../src/setwords');
+  const says = { 'bring me the Riverfest stuff': 'Riverfest', 'everything for the lantern game': 'lantern game', 'can you please pull up all my docs for the harvest market?': 'harvest market', 'market budget': null, 'notes on the tides': null, 'the run of show': null, 'everything': null };
+  ok(Object.entries(says).every(([q, want]) => SetWords.subject(q) === want), 'he can tell a request for a set from a request for one file');
+  const data2 = path.join(work, 'data2'); fs.mkdirSync(data2); e = mk({ dbFile: path.join(data2, 'gofer.db'), traceFile: null }); e.init(); await e.scan(); await e.embedder.load(); await e.embedIdle();
+  const names = (g) => (g.found ? g.set.items.map((i) => i.name) : []), budget = path.join(D, 'Projects', 'market_budget.xlsx');
+  ok(!(await e.gather({ subject: 'zebra crossing' })).found, 'nothing that fits → he says so rather than bringing a random armful');
+  const alone = names(await e.gather({ subject: 'riverfest' })); ok(alone.includes('Riverfest_run_of_show.docx') && !alone.includes('podcast_prep_notes.txt'), 'with no history he brings what carries the name (' + alone.join(', ') + ')');
+  const day = Date.now() - 9 * 86400000; for (let i = 0; i < 3; i++) { e.opened(show, day + i * 86400000); e.opened(podcast, day + i * 86400000 + 180000); }
+  const g = await e.gather({ subject: 'riverfest' }); ok(names(g).includes('podcast_prep_notes.txt') && g.set.items.length <= 5, 'what you keep opening alongside it comes too (' + names(g).join(', ') + ')');
+  const s1 = e.summary(), odd = g.set.items.find((i) => i.path === podcast); e.outcome(odd.id, 'dismiss');
+  ok(same(e.summary().uninvited, s1.uninvited) && !e.refused(e._ctxKey(on(show))).includes(podcast.toLowerCase()), 'saying one doesn\u2019t belong is not a refusal, and stays out of his approval rate');
+
+  console.log('\nTalk: names from your own files');
+  const hears = { 'Bring me the river-fist stuff.': 'bring me the riverfest stuff', 'Markett budget,': 'market budget', 'the notes from the podcast interview': 'the notes from the podcast interview', 'rules for the card game': 'rules for the card game', 'Bring it back,': 'bring it back', 'find the sponsor contract': 'find the sponsor contract' };
+  for (const [said, want] of Object.entries(hears)) { const got = e.heard(said).text; ok(got === want, '"' + said + '" \u2192 "' + got + '"'); }
+
+  console.log('\nCarry');
+  const c1 = (await e.search({ mode: 'task', task: 'market budget' })).proposal, k0 = e.summary().kept; e.outcome(c1.id, 'carry');
+  ok(c1.path === budget && e.summary().kept === k0 + 1, 'a file you dragged off him counts as kept'); e.close();
+
+  console.log('\nSwitches');
+  const { Settings } = require('../src/settings'), sf = path.join(data2, 'settings.json');
+  let st = new Settings(sf); ok(!['talk', 'autoMode', 'searchLog'].some((k) => st.get(k)) && ['carry', 'sets', 'semantic'].every((k) => st.get(k)), 'a new copy listens to nothing, goes nowhere on his own and logs nothing');
+  st.set('talk', true); ok(fs.readFileSync(sf, 'utf8').replace(/\s/g, '') === '{"talk":true}', 'only what you changed is written down');
+  fs.writeFileSync(sf, JSON.stringify({ autoMode: true, searchLog: true, semantic: false })); st = new Settings(sf); ok(st.get('autoMode') && st.get('searchLog') && !st.get('semantic'), 'someone upgrading keeps the switches they had');
+
   // nothing in the app talks to a network except the updater and the model download used when running from source
   const net = /require\(['"](?:node:)?(?:https?|net|dgram|tls|http2|ws|axios|node-fetch)['"]\)|(?<![.\w])fetch\(|XMLHttpRequest|WebSocket|sendBeacon|electron-updater/;
   const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((x) => (x.isDirectory() ? walk(path.join(d, x.name)) : [path.join(d, x.name)]));

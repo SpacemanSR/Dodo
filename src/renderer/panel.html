@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:;">
+  <title>What Dodo can do</title>
+  <link rel="stylesheet" href="panel.css">
+</head>
+<body>
+  <main>
+    <header>
+      <canvas id="him" width="260" height="200" aria-hidden="true"></canvas>
+      <div>
+        <h1>What Dodo can do</h1>
+        <p id="intro">Switch on what you want. Anything that listens or acts by itself starts off.</p>
+      </div>
+    </header>
+
+    <section id="decide" hidden><h2>One thing to decide now</h2></section>
+
+    <section>
+      <h2>When you ask</h2>
+      <label class="row"><span><b>Carry</b><small>Drag a file from his beak, the card or the nest straight into an email, a chat or an upload box.</small></span><input type="checkbox" role="switch" data-key="carry"></label>
+      <label class="row"><span><b>The Set</b><small>Ask for “the Riverfest stuff” and he brings every file that goes with it. One click opens them all.</small></span><input type="checkbox" role="switch" data-key="sets"></label>
+      <label class="row"><span><b>Talk</b><small>Hold <kbd class="key">Ctrl+Alt+B</kbd> and say what you need. He shows you the words and waits for your go. The microphone is on only while you hold the key, and your voice never leaves this PC or gets saved. English only.</small><small id="talkMissing" class="warn" hidden>This copy of Dodo was built without his speech files, so Talk isn’t available.</small></span><input type="checkbox" role="switch" data-key="talk"></label>
+      <label class="row"><span><b>Search by meaning</b><small>Finds a file by what it’s about, even when you don’t remember the words in it.</small></span><input type="checkbox" role="switch" data-key="semantic"></label>
+      <div class="row"><span><b id="paceLabel">How fast he flies</b></span><div class="seg" role="radiogroup" aria-labelledby="paceLabel"><button type="button" role="radio" data-pace="quick">Quick</button><button type="button" role="radio" data-pace="moderate">Moderate</button><button type="button" role="radio" data-pace="gliding">Gliding</button></div></div>
+    </section>
+
+    <section>
+      <h2>On his own</h2>
+      <label class="row"><span><b>Go looking on his own</b><small>He notices what you’re working on and fetches a file that might help, then waits at the edge until you look.</small><small id="rate" class="fact" hidden></small></span><input type="checkbox" role="switch" data-key="autoMode"></label>
+      <label class="row"><span><b>Live session</b><small>For one sitting: he keeps looking while you work and leaves what he finds in his nest. Ends when you switch it off or quit.</small></span><input type="checkbox" role="switch" data-key="live"></label>
+    </section>
+
+    <section>
+      <h2>On this PC</h2>
+      <label class="row" id="autostartRow"><span><b>Start with Windows</b><small id="autostartText">He’s on his perch when you log in.</small></span><input type="checkbox" role="switch" data-key="autostart"></label>
+      <label class="row"><span><b>Keep a search log</b><small>A readable record of every search, for checking his work. <button type="button" class="link" id="openLog">Open it</button></small></span><input type="checkbox" role="switch" data-key="searchLog"></label>
+      <div class="row"><span><b>Where he looks</b><small id="folders"></small></span><button type="button" class="btn" data-do="folders">Choose folders…</button></div>
+      <div class="row"><span><b>What he’s noted about you</b><small>The files you opened, and what you kept or turned down. It stays on this PC.</small></span><button type="button" class="btn" data-do="erase">Erase…</button></div>
+    </section>
+
+    <footer><span id="kept"></span><button type="button" class="btn main" data-do="close" id="done">Done</button></footer>
+  </main>
+  <script src="creature.js"></script>
+  <script src="panel.js"></script>
+</body>
+</html>

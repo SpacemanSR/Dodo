@@ -98,6 +98,7 @@ class Context extends EventEmitter {
         let m; try { m = JSON.parse(line); } catch (e) { continue; }
         if (m.t === 'ready') { ready = true; clearTimeout(giveUp); this._mode = 'events'; this.log('context helper ready (event-driven)'); }
         else if (m.t === 'fg') this._onForeground(m.proc, m.title);
+        else if (m.t === 'up') { const r = this._pending.get('w' + m.id); if (r) { this._pending.delete('w' + m.id); r(m); } }
         else if (m.t === 'text') { const r = this._pending.get(String(m.id)); if (r) { this._pending.delete(String(m.id)); r(m); } }
       }
     });
@@ -128,6 +129,13 @@ class Context extends EventEmitter {
     this.focused = { text: '', src: '', at: 0, title: '' };
     this.emit('foreground', this.fg);
     setTimeout(() => { if (this.lastReal === this.fg) this.refreshFocusedText(); }, 1800);
+  }
+
+  canWatch() { return !!this._helper && this._mode === 'events'; }
+  /* Resolves when that one key (a Windows virtual-key code; 1 = left mouse button) is let go. */
+  watchKey(vk) {
+    if (!this.canWatch()) return Promise.resolve(null);
+    const id = String(++this._seq); return new Promise((resolve) => { this._pending.set('w' + id, resolve); setTimeout(() => { if (this._pending.delete('w' + id)) resolve(null); }, 61000); try { this._helper.stdin.write('watch ' + id + ' ' + vk + '\n'); } catch (e) { this._pending.delete('w' + id); resolve(null); } });
   }
 
   /* Ask the helper for the text around the cursor in the focused control. Only while a real (non-Dodo) window is in front. */

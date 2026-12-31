@@ -15,8 +15,9 @@
 
   <div id="ask" class="bubble hidden">
     <div class="bubble-body">
-      <div class="ask-row"><input id="askInput" type="text" placeholder="What should I fetch?" autocomplete="off" spellcheck="false"><button id="askGo" type="button">Go</button></div>
-      <div class="hint"><span class="typing">He stays put until you press Enter or Go · Esc to cancel</span><span class="holding">Holding this until you say go</span></div>
+      <div class="ask-row"><input id="askInput" type="text" placeholder="What should I fetch?" autocomplete="off" spellcheck="false"><button id="askMic" class="hidden" type="button" title="Hold to talk" aria-label="Hold to talk"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button><button id="askGo" type="button">Go</button></div>
+      <div class="hint"><span class="typing">He stays put until you press Enter or Go · Esc to cancel</span><span class="holding">Holding this until you say go</span><span id="askEar" class="ear"></span></div>
+      <div id="offer" class="offer hidden"><div id="offerText"></div><div class="offer-acts"><button id="offerYes" type="button">Turn it on</button><button id="offerNo" type="button">No thanks</button></div></div>
     </div>
   </div>
 
@@ -24,9 +25,11 @@
 
   <div id="shelf" class="hidden"></div>
 
+  <div id="grip" class="hidden" draggable="true" title="Drag this into an email, a chat or an upload box"></div>
+
   <div id="card" class="hidden">
-    <div id="cardPreview" class="preview hidden"><img id="cardImg" alt=""><div id="cardPreviewNote" class="preview-note hidden"></div></div>
-    <div class="card-head">
+    <div id="cardPreview" class="preview hidden"><img id="cardImg" alt="" draggable="false"><div id="cardPreviewNote" class="preview-note hidden"></div></div>
+    <div id="cardHead" class="card-head">
       <div id="cardIcon" class="ext">TXT</div>
       <div class="card-title">
         <div id="cardName" class="name">file.txt</div>
@@ -38,12 +41,13 @@
     <div id="cardTerms" class="terms"></div>
     <button id="cardUndo" class="undo hidden" type="button"></button>
     <div class="card-foot">
-      <span>click to open</span><span class="sep">·</span><span>right-click to show in folder</span>
+      <span>click to open</span><span class="sep">·</span><span id="cardHow">right-click to show in folder</span>
       <span class="answers"><button id="cardNo" class="retry hidden" type="button">No thanks</button><button id="cardRetry" class="retry" type="button">Not this one</button></span>
     </div>
     <div class="timer"><div id="cardTimer" class="timer-fill"></div></div>
   </div>
 
+  <script src="../setwords.js"></script>
   <script src="creature.js"></script>
   <script src="renderer.js"></script>
 </body>

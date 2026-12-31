@@ -91,6 +91,12 @@ function chunkText(text, maxChunks) {
 }
 
 function niceName(name) { return name.replace(/\.[^.]+$/, '').replace(/[_\-.]+/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').trim(); }
+/* edits needed to turn a into b, counting a swap of neighbours as one */
+function distance(a, b) {
+  let p2 = [], p1 = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) { const c = [i]; for (let j = 1; j <= b.length; j++) { c[j] = Math.min(p1[j] + 1, c[j - 1] + 1, p1[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) c[j] = Math.min(c[j], p2[j - 2] + 1); } p2 = p1; p1 = c; }
+  return p1[b.length];
+}
 const clamp01 = (x) => Math.max(0, Math.min(1, x));
 const ordinal = (n) => n + (n % 10 === 1 && n % 100 !== 11 ? 'st' : n % 10 === 2 && n % 100 !== 12 ? 'nd' : n % 10 === 3 && n % 100 !== 13 ? 'rd' : 'th');
 
@@ -367,6 +373,57 @@ class Engine extends EventEmitter {
       WHERE o1.path = ? AND o1.ts > ? GROUP BY o2.path ORDER BY c DESC LIMIT ?`).all(p, Date.now() - 120 * DAY, limit || 20);
   }
 
+  // ---------- the set: "bring me the Riverfest stuff" ----------
+  /* The files that belong together. He starts from the best match for what you named, then adds the files you usually open
+     alongside it and any others that clearly match the name. Five at most: a set you can take in at a glance. */
+  async gather(req) {
+    const t0 = Date.now(), subject = String(req.subject || '').trim(); if (!subject) return { found: false };
+    const res = await this._search({ mode: 'task', task: subject, peek: true }, {}), all = res.peek || [], anchor = all[0];
+    if (!anchor || !(anchor.f.coverage > 0 || anchor.f.nameHit > 0 || anchor.c.sim > 0.3)) return { found: false, query: subject, ms: Date.now() - t0 };
+    const named = all.filter((s) => s.f.nameHit >= 0.5).slice(0, 3), seeds = named.length ? named : [anchor], together = new Map();
+    for (const s of seeds) for (const r of this.coopen(s.doc.path, 20)) if (r.c >= 2) { const o = together.get(r.path); if (!o || r.c > o.c) together.set(r.path, { c: r.c, withName: s.doc.name }); }
+    const most = Math.max(1, ...[...together.values()].map((x) => x.c)), pool = new Map();
+    for (const s of all) {
+      const strong = s === anchor || s.f.nameHit >= 0.5 || (s.f.coverage >= 0.5 && s.p >= anchor.p * 0.4);
+      if (strong) pool.set(s.doc.path, { doc: s.doc, f: s.f, p: s.p, score: 0.9 * s.f.nameHit + 0.5 * s.f.coverage + 0.5 * s.p + (s === anchor ? 1 : 0), reason: s.f.nameHit >= 0.5 ? 'Named for it' : s.matched.length ? 'Mentions ' + subject : 'Close in meaning' });
+    }
+    const row = this.db.prepare('SELECT * FROM docs WHERE path = ?');
+    for (const [p, o] of together) {
+      const k = +(o.c / most).toFixed(4), had = pool.get(p); if (had) { had.score += k; had.f = Object.assign({}, had.f, { coopen: k }); continue; }
+      const doc = row.get(p); if (doc) pool.set(p, { doc, f: { coopen: k }, p: this.ranker.prob({ coopen: k }), score: 0.55 + 0.6 * k, reason: 'You open this with ' + o.withName });
+    }
+    const pick = [...pool.values()].filter((x) => fs.existsSync(x.doc.path)).sort((a, b) => b.score - a.score).slice(0, 5); if (!pick.length) return { found: false, query: subject };
+    const setId = 'set-' + t0 + '-' + Math.random().toString(36).slice(2, 6), ins = this.db.prepare('INSERT INTO proposals (id, ts, mode, path, prob, features, ctx) VALUES (?,?,?,?,?,?,?)');
+    const items = pick.map((x, i) => { const id = setId + '-' + i, d = x.doc; ins.run(id, t0, 'set', d.path, x.p, JSON.stringify(x.f), JSON.stringify({ task: req.task || subject, set: setId, exclude: [] }));
+      return { id, ts: t0, mode: 'set', path: d.path, name: d.name, ext: d.ext, dir: d.dir, dirLabel: d.dir.split(/[\\/]/).filter(Boolean).slice(-2).join(' › '), mtime: d.mtime, size: d.size, prob: +x.p.toFixed(3), matched: [], snippet: '', reason: x.reason }; });
+    return { found: true, set: { id: setId, title: subject, items }, ms: Date.now() - t0 };
+  }
+
+  // ---------- Talk: names he should recognise ----------
+  /* Speech recognition has never heard of your projects, so "Riverfest" arrives as "river fist". He has: they're in your
+     file and folder names. Any stretch of up to three words that nearly spells one of those names becomes that name.
+     Words that already occur in your files are left alone. */
+  heard(text) {
+    const clean = String(text || '').replace(/[.,!?;:"]+/g, ' ').replace(/\s+/g, ' ').trim(); if (!clean) return { text: '', fixed: [] };
+    const vocab = new Map(); // squashed name -> as written
+    for (const r of this.db.prepare('SELECT DISTINCT name, dir FROM docs').iterate()) for (const part of [r.name.replace(/\.[^.]+$/, ''), path.basename(r.dir)])
+      for (const w of part.replace(/([a-z])([A-Z])/g, '$1 $2').split(/[^\p{L}\p{N}]+/u)) { const k = w.toLowerCase(); if (k.length >= 5 && !/^\d+$/.test(k) && !vocab.has(k)) vocab.set(k, w); }
+    const known = (w) => { const s = tokenize(w)[0]; return !s || this._df([s]).size > 0; }, words = clean.split(' '), out = [], fixed = [];
+    for (let i = 0; i < words.length;) {
+      let hit = null;
+      for (let n = Math.min(3, words.length - i); n >= 1 && !hit; n--) {
+        const win = words.slice(i, i + n), j = win.join('').toLowerCase().replace(/[^\p{L}\p{N}]/gu, ''); if (j.length < 5) continue;
+        if (n > 1 && vocab.has(j)) { hit = { n, w: j }; break; }
+        if (vocab.has(j) || (n === 1 && known(win[0])) || (n > 1 && win.some((w) => w.length > 2 && !Tokenize.STOP.has(w.toLowerCase()) && known(w)))) continue;
+        if (n > 1 && win.some((w) => Tokenize.STOP.has(w.toLowerCase()))) continue;
+        let best = null; for (const k of vocab.keys()) { if (k[0] !== j[0] || Math.abs(k.length - j.length) > 2) continue; const d = distance(j, k); if (d <= Math.max(1, Math.floor(k.length * 0.23)) && (!best || d < best.d)) best = { d, k }; }
+        if (best) hit = { n, w: best.k };
+      }
+      if (hit) { fixed.push([words.slice(i, i + hit.n).join(' '), hit.w]); out.push(hit.w); i += hit.n; } else out.push(words[i++]);
+    }
+    const s = out.join(' '); return { text: s.charAt(0).toLowerCase() + s.slice(1), fixed };
+  }
+
   // ---------- rule 2: a no changes what he brings next ----------
   /* Which document you were on, as a fingerprint: enough to recognise it again, useless to anyone reading the file. */
   _ctxKey(req) {
@@ -385,7 +442,7 @@ class Engine extends EventEmitter {
     for (const r of rows) {
       const p = r.path.toLowerCase(), l = labelFor(r.outcome);
       if (l && l.label) { st.delete(p); continue; }
-      if (r.mode === 'task') continue; // wrong for what you asked says nothing about the document you were on
+      if (r.mode === 'task' || r.mode === 'set') continue; // wrong for what you asked says nothing about the document you were on
       const s = st.get(p) || { nos: 0, here: false }; let c = {}; try { c = JSON.parse(r.ctx || '{}'); } catch (e) {}
       const same = key != null && (c.key || this._ctxKey(c)) === key;
       if (r.outcome === 'dismiss' || r.outcome === 'retry') { s.nos++; if (same) s.here = true; }
@@ -486,7 +543,7 @@ class Engine extends EventEmitter {
     }
     let diagId = null;
     if (req.diagnosePath) { const d = this.db.prepare('SELECT id FROM docs WHERE path = ?').get(req.diagnosePath); if (d) { diagId = d.id; getCand(d.id); } }
-    if (!cands.size) return { found: false, query: q.display, ms: Date.now() - t0 };
+    if (!cands.size) return { found: false, peek: [], query: q.display, ms: Date.now() - t0 };
 
     // load docs + per-doc signals
     const ids = [...cands.keys()];
@@ -548,7 +605,7 @@ class Engine extends EventEmitter {
       scored.push({ doc: d, c, f, matched, p: this.ranker.prob(f) });
     }
     scored.sort((a, b) => b.p - a.p);
-    tr.scored = scored.slice(0, 5); tr.candidates = cands.size; tr.excluded = excludePaths.size;
+    tr.scored = scored.slice(0, 5); tr.candidates = cands.size; if (req.peek) return { peek: scored, query: q.display, ms: Date.now() - t0 }; tr.excluded = excludePaths.size;
     if (req.diagnosePath) {
       const i = scored.findIndex((x) => x.c.id === diagId);
       const hit = i >= 0 ? scored[i] : null;
@@ -752,7 +809,7 @@ class Engine extends EventEmitter {
       DB.setMeta(this.db, 'undo', undo.slice(-10));
     }
     this.db.prepare('UPDATE proposals SET outcome=?, outcome_ts=? WHERE id=?').run(outcome, Date.now(), id);
-    if (outcome === 'accept' || outcome === 'reveal') this.opened(r.path, Date.now(), 'gofer');
+    if (outcome === 'accept' || outcome === 'accept-set' || outcome === 'reveal' || outcome === 'carry') this.opened(r.path, Date.now(), 'gofer');
     return this.retrain();
   }
   /* Undo a "no": the find goes back to having no verdict, as if you hadn't answered yet. If that was the last thing he
@@ -784,7 +841,7 @@ class Engine extends EventEmitter {
     // uninvited: the number that decides whether he has earned his place. A find you never looked at is counted on its own, not as a no.
     const out = { total: 0, kept: 0, byMode: {}, uninvited: { seen: 0, kept: 0, unseen: 0, rate: null } };
     for (const r of rows) {
-      if (r.mode !== 'task' && !r.inv) { const u = out.uninvited, k = labelFor(r.outcome); if (r.outcome === 'unseen') u.unseen += r.n; else if (k) { u.seen += r.n; if (k.label) u.kept += r.n; } }
+      if (r.mode !== 'task' && r.mode !== 'set' && !r.inv) { const u = out.uninvited, k = labelFor(r.outcome); if (r.outcome === 'unseen') u.unseen += r.n; else if (k) { u.seen += r.n; if (k.label) u.kept += r.n; } }
       if (r.outcome === 'unseen') continue;
       out.total += r.n; const l = labelFor(r.outcome); if (l && l.label) out.kept += r.n; const m = out.byMode[r.mode] = out.byMode[r.mode] || { total: 0, kept: 0 }; m.total += r.n; if (l && l.label) m.kept += r.n; }
     out.rate = out.total ? out.kept / out.total : 0;

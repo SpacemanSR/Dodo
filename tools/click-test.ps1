@@ -5,6 +5,9 @@
 #   Round 4: a PDF with a preview: hover the picture (card opens wide), glide down, click "click to open"
 #   Round 3b: "Go back to..." -> the file before it returns (undo)
 #   Round 6 (runs before 5): Ctrl+Alt+B -> he listens; type, switch to another app -> he holds it; the key again -> he goes
+#   Round 7: Carry: drag the card into another program's window; let go on him instead -> nothing happens
+#   Round 8: The Set: "harvest market stuff" -> several files in the nest; drag them all at once; Open all
+#   Round 9: Talk: hold Ctrl+Alt+B (with key repeat, as a real hand does) while a recording plays as the microphone
 #   Round 5: live session: Ctrl+Alt+L, open documents in Notepad, he searches on his own and waits to be looked at;
 #            nest click; Ctrl+Alt+L ends it
 # Usage: powershell -File tools/click-test.ps1 -Exe <Dodo.exe | electron.exe> [-AppArg .]
@@ -16,6 +19,11 @@ using System; using System.Runtime.InteropServices;
 public static class M {
   [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
   [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint dx, uint dy, uint d, UIntPtr e);
+  [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint f, UIntPtr e);
+  public static void Key(byte vk, bool down) { keybd_event(vk, 0, down ? 0u : 2u, UIntPtr.Zero); }
+  public static void Glide(int x0, int y0, int x1, int y1, int ms) { int n = Math.Max(1, ms / 15); for (int i = 1; i <= n; i++) { SetCursorPos(x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n); mouse_event(1, 0, 0, 0, UIntPtr.Zero); System.Threading.Thread.Sleep(15); } }
+  public static void Drag(int x0, int y0, int x1, int y1) { SetCursorPos(x0, y0); System.Threading.Thread.Sleep(300); SetCursorPos(x0 + 1, y0); System.Threading.Thread.Sleep(300);
+    mouse_event(2, 0, 0, 0, UIntPtr.Zero); System.Threading.Thread.Sleep(120); Glide(x0, y0, x0 - 24, y0 + 6, 200); System.Threading.Thread.Sleep(500); Glide(x0 - 24, y0 + 6, x1, y1, 900); System.Threading.Thread.Sleep(500); mouse_event(4, 0, 0, 0, UIntPtr.Zero); }
   public static void Click(int x, int y) { SetCursorPos(x, y); System.Threading.Thread.Sleep(250); SetCursorPos(x + 1, y); System.Threading.Thread.Sleep(250);
     mouse_event(2, 0, 0, 0, UIntPtr.Zero); System.Threading.Thread.Sleep(60); mouse_event(4, 0, 0, 0, UIntPtr.Zero); }
 }
@@ -34,8 +42,21 @@ Write-Host "work area $($wa.X),$($wa.Y) $($wa.Width)x$($wa.Height)"
 # Earlier pipeline steps open the test spreadsheet on a runner with no Excel, which leaves Windows'
 # "Open with" dialog holding the keyboard; start from a clean desktop.
 Get-Process OpenWith -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
-# Something to steal the foreground the way a real document app does after the card is clicked.
-$p = if ($AppArg) { Start-Process -FilePath $Exe -ArgumentList $AppArg -WorkingDirectory $root -PassThru } else { Start-Process -FilePath $Exe -PassThru }
+# Talk is off unless you switch it on, so switch it on, and let a recording stand in for the microphone.
+New-Item -ItemType Directory -Force $data | Out-Null
+[IO.File]::WriteAllText((Join-Path $data 'settings.json'), '{"talk":true}')
+$mic = @('--use-fake-device-for-media-stream', ('--use-file-for-fake-audio-capture="' + (Join-Path $root 'tests\voice\riverfest-stuff.wav') + '"'))
+# Something that takes files, the way a mail or a chat window does: writes down the path of whatever is dropped on it.
+$dropped = Join-Path $env:TEMP ("dodo-drop-" + [guid]::NewGuid().ToString('N').Substring(0, 8) + '.txt')
+$target = Join-Path $env:TEMP 'dodo-drop-target.ps1'
+@"
+Add-Type -AssemblyName System.Windows.Forms
+`$f = New-Object System.Windows.Forms.Form; `$f.Text = 'Drop here'; `$f.StartPosition = 'Manual'; `$f.Location = New-Object System.Drawing.Point(40, 300); `$f.Size = New-Object System.Drawing.Size(320, 240); `$f.TopMost = `$true; `$f.AllowDrop = `$true
+`$f.Add_DragEnter({ if (`$_.Data.GetDataPresent('FileDrop')) { `$_.Effect = 'Copy' } })
+`$f.Add_DragDrop({ [IO.File]::AppendAllLines('$dropped', [string[]](@('--- ' + `$_.AllowedEffect) + `$_.Data.GetData('FileDrop'))) })
+[System.Windows.Forms.Application]::Run(`$f)
+"@ | Set-Content -Encoding UTF8 $target
+$p = if ($AppArg) { Start-Process -FilePath $Exe -ArgumentList (@($AppArg) + $mic) -WorkingDirectory $root -PassThru } else { Start-Process -FilePath $Exe -ArgumentList $mic -PassThru }
 function Lines { if (Test-Path $log) { Get-Content $log } else { @() } }
 function Mode { $m = Lines | Select-String '\[mode\] (\w+)' | Select-Object -Last 1; if ($m) { $m.Matches[0].Groups[1].Value } else { 'idle' } }
 function Zones { $z = Lines | Select-String '\[zones\] (.*)$' | Select-Object -Last 1; if ($z) { ,($z.Matches[0].Groups[1].Value | ConvertFrom-Json) } else { $null } }
@@ -125,6 +146,59 @@ try {
     Check 'round 6: the key again sends him with it' (WaitFor 'fetch' { (Lines | Select-String 'fetch task "budget"').Count -gt 0 -and (Lines | Select-String 'fetch task').Count -gt $n } 6)
     WaitFor 'card' { (Mode) -eq 'present' } 20 | Out-Null; Start-Sleep 1
   }
+  Check 'round 6: tapping the key never opened the microphone' (-not (Lines | Select-String '\[talk\]'))
+  # Round 7: Carry. A real drag into another program, and one that ends back on him.
+  function Drops { if (Test-Path $dropped) { @(Get-Content $dropped) } else { @() } }
+  function Rest { if ((Mode) -eq 'present') { ClickHim; Start-Sleep -Milliseconds 700; [System.Windows.Forms.SendKeys]::SendWait('{ESC}') }; WaitFor 'idle' { (Mode) -eq 'idle' } 25 | Out-Null; Get-Process OpenWith, notepad -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue; Start-Sleep 2 }
+  Rest
+  $catcher = Start-Process powershell.exe -ArgumentList '-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', $target -WindowStyle Hidden -PassThru; Start-Sleep 5
+  if (Ask 'round 7 (carry)' 'market budget') {
+    $k = (Zones) | Where-Object { $_[2] -gt 200 } | Select-Object -First 1; $c = (Zones)[0]
+    Write-Host "drag the card from $($k[0] + 150),$($k[1] + 32) and let go on him"
+    $n = (Lines | Select-String '\[carry\]').Count
+    [M]::Drag($wa.X + $k[0] + 150, $wa.Y + $k[1] + 32, $wa.X + $c[0] + 44, $wa.Y + $c[1] + 36)
+    Check 'round 7: letting go on him changes nothing' ((WaitFor 'carry' { (Lines | Select-String '\[carry\] .* kept').Count -gt 0 } 6) -and (Mode) -eq 'present' -and (Drops).Count -eq 0)
+    Start-Sleep 1; $k = (Zones) | Where-Object { $_[2] -gt 200 } | Select-Object -First 1
+    Write-Host "drag the card into the other window"
+    [M]::Drag($wa.X + $k[0] + 150, $wa.Y + $k[1] + 32, 200, 440)
+    Check 'round 7: dragging the card drops the real file into another program' (WaitFor 'drop' { (Drops) -match 'market_budget\.xlsx$' } 6)
+    Check 'round 7: it is a copy that is offered, never a move' ((Drops)[0] -match 'Copy' -and (Drops)[0] -notmatch 'Move' -and (Test-Path (Join-Path $root 'tests\fixtures\Documents\Projects\market_budget.xlsx')))
+    Check 'round 7: and he takes it as kept' (WaitFor 'happy' { (Lines | Select-String '\[carry\] .* handed over') } 4)
+  }
+  # Round 8: The Set.
+  function AskSet { Rest; ClickHim; WaitFor 'task box' { (Mode) -eq 'ask' } 4 | Out-Null; Start-Sleep -Milliseconds 500; [System.Windows.Forms.SendKeys]::SendWait('harvest market stuff{ENTER}'); Start-Sleep 2
+    $r = WaitFor 'the set' { (Mode) -eq 'idle' -and (Has { $_[2] -gt 150 -and $_[2] -lt 300 -and $_[3] -gt 150 }) } 20; Start-Sleep 1; return $r }
+  $ok = AskSet; $names = (Lines | Select-String 'gather "harvest market" .*' | Select-Object -Last 1); Write-Host "  $names"
+  Check 'round 8: "harvest market stuff" lays several files out in the nest' $ok
+  if ($ok) {
+    $s = (Zones) | Where-Object { $_[2] -gt 150 -and $_[2] -lt 300 -and $_[3] -gt 150 } | Select-Object -First 1; $n = (Drops).Count
+    Write-Host "drag the heading from $($s[0] + $s[2] - 60),$($s[1] + 19)"
+    [M]::Drag($wa.X + $s[0] + $s[2] - 60, $wa.Y + $s[1] + 19, 200, 440)
+    Check 'round 8: dragging the heading carries every file at once' (WaitFor 'drop' { (Drops).Count -ge $n + 4 } 6)
+    (Drops) | ForEach-Object { Write-Host "  dropped: $_" }
+    if (AskSet) {
+      $s = (Zones) | Where-Object { $_[2] -gt 150 -and $_[2] -lt 300 -and $_[3] -gt 150 } | Select-Object -First 1
+      Write-Host "click Open all at $($s[0] + $s[2] - 46),$($s[1] + $s[3] - 24)"
+      [M]::Click($wa.X + $s[0] + $s[2] - 46, $wa.Y + $s[1] + $s[3] - 24)
+      Check 'round 8: one click opens them all' (WaitFor 'opened' { Lines | Select-String '\[set\] opened [3-5]' } 5); Start-Sleep 5
+    } else { Check 'round 8: the set comes a second time' $false }
+  }
+  Stop-Process -Id $catcher.Id -Force -ErrorAction SilentlyContinue
+  # Round 9: Talk. Hold the real key while the recording plays, let go, read what he heard, tap to send him.
+  Rest
+  [M]::Key(0x11, $true); [M]::Key(0x12, $true); for ($i = 0; $i -lt 120; $i++) { [M]::Key(0x42, $true); Start-Sleep -Milliseconds 30 }
+  $early = [bool](Lines | Select-String '\[talk\]')
+  [M]::Key(0x42, $false); [M]::Key(0x12, $false); [M]::Key(0x11, $false)
+  Check 'round 9: holding the key, he hears me out before he writes anything' ((Mode) -eq 'ask' -and -not $early)
+  Check 'round 9: letting go turns it into words, with the name right' (WaitFor 'words' { Lines | Select-String '\[talk\] heard .*bring me the riverfest stuff' } 25)
+  Start-Sleep 3; Check 'round 9: he still waits for my go' ((Mode) -eq 'ask' -and -not (Lines | Select-String 'gather "riverfest"'))
+  [System.Windows.Forms.SendKeys]::SendWait('^%b')
+  Check 'round 9: a tap of the key sends him' (WaitFor 'gather' { Lines | Select-String 'gather "riverfest"' } 6)
+  if (WaitFor 'the set' { (Mode) -eq 'idle' -and (Has { $_[2] -gt 150 -and $_[2] -lt 300 -and $_[3] -gt 110 }) } 20) {
+    Start-Sleep 1; $s = (Zones) | Where-Object { $_[2] -gt 150 -and $_[2] -lt 300 -and $_[3] -gt 110 } | Select-Object -First 1
+    [M]::Click($wa.X + $s[0] + $s[2] - 141, $wa.Y + $s[1] + $s[3] - 24)
+    Check 'round 9: "Put away" clears the nest' (WaitFor 'cleared' { -not (Has { $_[2] -gt 150 -and $_[2] -lt 300 -and $_[3] -gt 110 }) } 4)
+  }
   # Round 5: live session. Ctrl+Alt+L starts it; he follows the documents opened in Notepad and searches on his
   # own. Whether a given fixture earns a trip or a shelf spot depends on the ranker, so those are reported, and
   # only the parts that must always work are checked.
@@ -165,8 +239,9 @@ try {
   Lines | Select-String -NotMatch '\[zones\]' | Select-Object -Last 40 | ForEach-Object { Write-Host "  log: $_" }
   Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
   Get-Process notepad -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+  if ($catcher) { Stop-Process -Id $catcher.Id -Force -ErrorAction SilentlyContinue }; Remove-Item $target, $dropped -ErrorAction SilentlyContinue
   Get-Process electron, Dodo -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 }
 $failed = $results | Where-Object { -not $_.Pass }
-if ($failed -or $results.Count -lt 15) { Write-Host "click test failed"; exit 1 }
+if ($failed -or $results.Count -lt 27) { Write-Host "click test failed"; exit 1 }
 Write-Host "click test passed"

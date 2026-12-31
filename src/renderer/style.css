@@ -50,7 +50,8 @@ body { font-family: var(--font); color: var(--ink); -webkit-user-select: none; u
 }
 .bubble input:focus { border-color: var(--accent); }
 .ask-row { display: flex; gap: 7px; }
-#ask .bubble-body { max-width: none; width: 316px; }
+#ask .bubble-body { max-width: none; width: 316px; } #ask.talks .bubble-body { width: 400px; } /* room to read back what he heard */
+#ask .bubble-body::after { top: 38px; margin-top: -8px; }
 .bubble #askInput { flex: 1; min-width: 0; width: auto; }
 #askGo { flex: none; font: 600 13px var(--font); color: var(--accent-ink); background: var(--accent); border: 0; border-radius: 8px; padding: 0 14px; cursor: pointer; opacity: 0.45; transition: opacity 160ms ease; }
 #ask.has #askGo { opacity: 1; }
@@ -123,3 +124,30 @@ body { font-family: var(--font); color: var(--ink); -webkit-user-select: none; u
 #card.has-preview .snippet { max-height: 4.4em; }
 #card.wide .snippet { max-height: 8.8em; }
 @media (prefers-reduced-motion: reduce) { #card, .preview, .preview img { transition: none; } .preview.loading::after { animation: none; } }
+
+/* Carry: the file itself can be dragged off him, off the card, or out of the nest */
+#grip { position: fixed; z-index: 7; width: 32px; height: 38px; cursor: grab; }
+#card.can-carry .card-head, #card.can-carry .preview, .chip.can-carry, .shelf-head.can-carry { cursor: grab; }
+#card.lifting, .lifting { opacity: 0.55 !important; }
+
+/* The Set: what belongs together, laid out in the nest */
+.shelf-head.set { font-size: 12px; letter-spacing: 0; text-transform: none; color: var(--ink); padding: 5px 11px; max-width: 250px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.shelf-head.set b { font-weight: 600; }
+.chip.yellow .cx { background: var(--accent); }
+.shelf-acts { display: flex; gap: 6px; margin-bottom: 4px; }
+.shelf-acts button { font: 600 12.5px var(--font); border-radius: 999px; border: 1px solid var(--panel-edge); padding: 6px 13px; cursor: pointer; background: var(--panel); color: var(--ink); filter: drop-shadow(0 4px 10px rgba(0,0,0,0.3)); }
+.shelf-acts .all { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
+.shelf-acts button:hover { border-color: rgba(253,196,31,0.6); }
+
+/* Talk */
+#askMic { flex: none; width: 34px; border: 1px solid rgba(255,255,255,0.16); border-radius: 8px; background: rgba(255,255,255,0.07); color: var(--ink); cursor: pointer; display: flex; align-items: center; justify-content: center; position: relative; }
+#askMic:hover { border-color: var(--accent); }
+#ask.hearing #askMic { background: var(--red); border-color: transparent; color: #fff; box-shadow: 0 0 0 calc(2px + var(--level, 0) * 7px) rgba(232,65,47,0.35); }
+#ask .ear { display: none; color: var(--accent); }
+#ask.ears .ear { display: inline; } #ask.ears .typing, #ask.ears .holding { display: none; }
+
+/* the one offer he ever makes */
+.offer { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--panel-edge); font-size: 12.5px; line-height: 1.45; }
+.offer-acts { display: flex; gap: 6px; margin-top: 8px; }
+.offer-acts button { font: 600 12px var(--font); border-radius: 999px; border: 1px solid rgba(255,255,255,0.16); background: rgba(255,255,255,0.08); color: var(--ink); padding: 4px 12px; cursor: pointer; }
+#offerYes { background: var(--accent); color: var(--accent-ink); border-color: transparent; }

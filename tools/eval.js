@@ -35,7 +35,7 @@ const rankOf = (res, expect) => {
     engine.init(); await engine.embedder.load(); engine.ready = true;
     const hist = engine.history(5000);
     // his own finds can only be replayed when the open document is known; what you were typing is never kept (docs/behavior.md, rule 3)
-    for (const h of hist) { const l = labelFor(h.outcome); if (l && l.label && (h.ctx.task || h.ctx.currentPath || h.ctx.focusedText)) cases.push(Object.assign({}, h.ctx, { mode: h.mode, expect: h.path, exclude: h.ctx.exclude || [] })); }
+    for (const h of hist) { const l = labelFor(h.outcome); if (l && l.label && h.mode !== 'set' && (h.ctx.task || h.ctx.currentPath || h.ctx.focusedText)) cases.push(Object.assign({}, h.ctx, { mode: h.mode, expect: h.path, exclude: h.ctx.exclude || [] })); }
     // unassigned-trip precision at the current bar, from what actually happened
     const auto = hist.filter((h) => h.mode === 'auto' && labelFor(h.outcome));
     const thr = engine.ranker.autoThreshold;
