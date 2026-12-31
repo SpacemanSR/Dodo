@@ -59,6 +59,9 @@ body { background: linear-gradient(160deg, var(--wall-a), var(--wall-b) 55%, var
   font: 600 13px var(--font-body); color: var(--ctl-fg); background: var(--ctl); border: 1px solid var(--ctl-edge); border-radius: 999px;
   padding: 8px 14px; cursor: pointer; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
 }
+
+#btnSound { min-width: 158px; text-align: center; } /* its words change; its size doesn't, or the row would shift under your click */
+.controls button.wants { background: #fdc41f; color: #17233f; border-color: transparent; }
 .controls button:hover { border-color: var(--ctl-accent); }
 .controls button:focus-visible { outline: 2px solid var(--ctl-accent); outline-offset: 2px; }
 .controls .tally { font-size: 12px; color: var(--ctl-fg); opacity: 0.8; padding: 6px 10px; background: var(--ctl); border: 1px solid var(--ctl-edge); border-radius: 999px; font-variant-numeric: tabular-nums; }
@@ -253,6 +256,7 @@ body { background: linear-gradient(160deg, var(--wall-a), var(--wall-b) 55%, var
     <button id="btnSwitch" type="button">Switch document</button>
     <button id="btnAuto" type="button" aria-pressed="false">On his own</button>
     <button id="btnLive" type="button" aria-pressed="false">Live session</button>
+    <button id="btnSound" class="wants" type="button" aria-pressed="false">Turn his sound on</button>
     <button id="btnSleep" type="button">Let him sleep</button>
     <button id="btnPhases" type="button" aria-expanded="false" aria-controls="phases">See every animation</button>
     <span class="tally" id="tally">On his own: nothing yet</span>
@@ -914,6 +918,7 @@ body { background: linear-gradient(160deg, var(--wall-a), var(--wall-b) 55%, var
   window.gofer = {
     platform: 'web',
     setInteractive(on) { document.getElementById('stage').classList.toggle('live', !!on); },
+    muted() { window.gofer.emit('muted', {}); },
     focus() {}, mode() {}, saveUi() {}, past() {},
     menu() { window.gofer.emit('open-panel', {}); },
     getState: async () => ({ ready: true, count: docs.length, presentTimeoutSec: 14, eyelineFrac: 0.2, firstRun: true, ...sheetName() }),
@@ -1483,7 +1488,7 @@ body { background: linear-gradient(160deg, var(--wall-a), var(--wall-b) 55%, var
   function overCreature(x, y) { if (!c.visible || mode === 'trip') return false; if (rubs.on) return touching(x, y); // in flight he never catches a click meant for your work
     const b = bodyCenter(); return Math.hypot(x - b.x, y - b.y) < 36; }
   function overNest(x, y) { if (!shelfItems.length || mode !== 'idle') return false; const l = L(); return Math.abs(x - (l.standX + 2)) < 26 && y > l.perchY + 4 && y < l.perchY + 40; }
-  function overDom(x, y) { const e = document.elementFromPoint(x, y); return !!(e && e !== document.body && e !== canvas && e !== document.documentElement); }
+  function overDom(x, y) { const e = document.elementFromPoint(x, y); return !!(e && e.closest('#card, #ask, #shelf, #grip, #status')); } // his own things only: in the web demo there's a page around him too
   /* Where Dodo and his UI are, so the host can catch clicks there even if Windows never forwards mouse moves to us. */
   let lastZones = '', lastZonesAt = 0;
   function reportZones(now) {
@@ -1576,19 +1581,26 @@ body { background: linear-gradient(160deg, var(--wall-a), var(--wall-b) 55%, var
     notes.push({ x: c.x - 39 - (r.hx || 0), y: c.y - 38 + (r.hy || 0) + (r.drop || 0), vx: -20 - ((rubs.strokes * 0.618) % 1) * 44, vy: -26 - rubs.step * 2.6, rot: 0, phase: Math.random() * 6, age: 0, kind: [0, 1, 0, 2][(Math.random() * 4) | 0], color: ['blue', 'red', 'yellow'][rubs.strokes % 3], size: 0, full: 0.78 + Math.random() * 0.3 });
     if (can.hum) piano(rubs.step);
   }
-  /* A quiet little piano, made on the spot: a few decaying sine partials per note, softened. It lets go of the speakers a few seconds
-     after the last note. */
+  /* A soft little piano, made on the spot: a few decaying sine partials per note, with the edge taken off. In the app it lets go of
+     the speakers a few seconds after the last note. A web page may only sound once you've clicked in it, so there it is
+     opened by a click (unlock) and stays open. */
   const SCALE = [0, 2, 4, 7, 9]; let box = null, boxTimer = null;
+  function pianoBox() {
+    if (!box) { const a = new AudioContext(), soft = a.createBiquadFilter(), out = a.createGain(), meter = a.createAnalyser(); soft.type = 'lowpass'; soft.frequency.value = 3400; out.gain.value = 0.26; meter.fftSize = 2048; soft.connect(out); out.connect(a.destination); out.connect(meter); box = { a, soft, meter }; }
+    return box;
+  }
   function piano(step, late) {
     try {
-      if (!box) { const a = new AudioContext(), soft = a.createBiquadFilter(), out = a.createGain(); soft.type = 'lowpass'; soft.frequency.value = 3200; out.gain.value = 0.11; soft.connect(out); out.connect(a.destination); box = { a, soft }; }
+      const { a, soft } = pianoBox();
       // not allowed to sound yet: this note is dropped rather than saved up, or they'd all come out at once later
-      if (box.a.state !== 'running') { const asked = performance.now(); if (!late) box.a.resume().then(() => { if (performance.now() - asked < 150) piano(step, true); }).catch(() => {}); return; }
-      const { a, soft } = box, t0 = a.currentTime + 0.005, f = 392 * Math.pow(2, (SCALE[step % 5] + 12 * Math.floor(step / 5)) / 12);
+      if (a.state !== 'running') { const asked = performance.now(); if (!late) { a.resume().then(() => { if (performance.now() - asked < 150) piano(step, true); }).catch(() => {}); if (bridge.muted) setTimeout(() => { if (a.state !== 'running') bridge.muted(); }, 200); } return; }
+      const t0 = a.currentTime + 0.005, f = 392 * Math.pow(2, (SCALE[step % 5] + 12 * Math.floor(step / 5)) / 12);
       [[1, 1, 1.5], [2.001, 0.42, 0.95], [3.003, 0.2, 0.6], [4.01, 0.09, 0.4], [6.02, 0.035, 0.2]].forEach(([k, g, d]) => { const o = a.createOscillator(), v = a.createGain(); o.frequency.value = f * k; v.gain.setValueAtTime(0.0001, t0); v.gain.exponentialRampToValueAtTime(g * (0.8 + Math.random() * 0.2), t0 + 0.006); v.gain.exponentialRampToValueAtTime(0.0001, t0 + d); o.connect(v); v.connect(soft); o.start(t0); o.stop(t0 + d + 0.05); });
-      clearTimeout(boxTimer); boxTimer = setTimeout(() => { if (box) { box.a.close().catch(() => {}); box = null; } }, 4000);
+      clearTimeout(boxTimer); if (bridge.platform !== 'web') boxTimer = setTimeout(() => { if (box) { box.a.close().catch(() => {}); box = null; } }, 4000);
     } catch (e) { /* no speakers: the notes still float */ }
   }
+  /* how loud he is at this moment, measured at the way out to the speakers: 0 is silence */
+  function loudness() { if (!box || box.a.state !== 'running') return 0; const b = new Float32Array(2048); box.meter.getFloatTimeDomainData(b); let p = 0; for (const v of b) p = Math.max(p, Math.abs(v)); return +p.toFixed(3); }
   function drawScratch(now, dt) {
     if (rubs.on && ((rubs.off && now - rubs.off > SCRATCH.away) || now - rubs.last > SCRATCH.idle || mode !== 'idle')) endScratch();
     rubs.grow += ((rubs.on ? 1 : 0) - rubs.grow) * Math.min(1, dt * (rubs.on ? 16 : 11)); if (now - rubs.at > 60) rubs.vel *= Math.max(0, 1 - dt * 8);
@@ -1728,7 +1740,7 @@ body { background: linear-gradient(160deg, var(--wall-a), var(--wall-b) 55%, var
   })();
 
   // expose a little for the demo page
-  window.__gofer = { runTrip, undo, scratch: () => ({ on: rubs.on, strokes: rubs.strokes, notes: notes.length, sounding: !!box }), lift: () => lift(held1(), el.cardHead), ask: () => (mode === 'ask' ? { text: el.askInput.value, ear: el.askEar.textContent, mic: !!mic } : null), state: () => mode, play: (n) => { if (mode !== 'idle' || !CR.PHASES[n]) return; stir(); setPose(n); if (!CR.PHASES[n].once || n === 'getup' || n === 'oops') { clearTimeout(poseTimer); poseTimer = setTimeout(() => { if (mode === 'idle' && c.pose === n) lieDown(); }, CR.PHASES[n].once || 6000); } if (n === 'doze') clearTimeout(poseTimer); /* he sleeps until something wakes him */ }, pose: () => c.pose, where: () => [c.x, c.y, c.scale, c.view, c.visible, c.pose], setHoldMs: (ms) => { holdMs = ms; } };
+  window.__gofer = { runTrip, undo, scratch: () => ({ on: rubs.on, strokes: rubs.strokes, notes: notes.length, loud: loudness() }), sound: { ready: () => !!box && box.a.state === 'running', unlock: () => pianoBox().a.resume(), play: (steps) => steps.forEach((n, i) => setTimeout(() => piano(n), i * 130)) }, lift: () => lift(held1(), el.cardHead), ask: () => (mode === 'ask' ? { text: el.askInput.value, ear: el.askEar.textContent, mic: !!mic } : null), state: () => mode, play: (n) => { if (mode !== 'idle' || !CR.PHASES[n]) return; stir(); setPose(n); if (!CR.PHASES[n].once || n === 'getup' || n === 'oops') { clearTimeout(poseTimer); poseTimer = setTimeout(() => { if (mode === 'idle' && c.pose === n) lieDown(); }, CR.PHASES[n].once || 6000); } if (n === 'doze') clearTimeout(poseTimer); /* he sleeps until something wakes him */ }, pose: () => c.pose, where: () => [c.x, c.y, c.scale, c.view, c.visible, c.pose], setHoldMs: (ms) => { holdMs = ms; } };
 })();
 
 </script>
@@ -1809,6 +1821,17 @@ const PANEL_PAGE = "<!doctype html>\n<html lang=\"en\">\n<head>\n  <meta charset
   const box = $('phases'), P = window.Creature.PHASES;
   const flight = document.createElement('button'); flight.type = 'button'; flight.textContent = 'The whole flight'; flight.addEventListener('click', () => { if (window.__gofer.state() === 'idle') window.__gofer.runTrip('task', 'lantern palette', []); }); box.appendChild(flight);
   for (const n of Object.keys(P)) { if (['fly', 'crouch', 'leap', 'flare', 'land', 'wait', 'offer', 'rest'].includes(n)) continue; const b = document.createElement('button'); b.type = 'button'; b.textContent = P[n].label; b.addEventListener('click', () => (n === 'bliss' ? showScratch() : n === 'doze' ? nap() : n === 'wake' || n === 'roused' ? nap(n) : window.__gofer.play(n))); box.appendChild(b); }
+  // Browsers keep a page silent until you click in it. Any click will do; the button says so, and plays three notes so you know it worked.
+  const snd = $('btnSound'), heard = () => window.__gofer.sound.ready();
+  function soundButton() { const on = heard() && S.on.hum; snd.classList.toggle('wants', !heard()); snd.setAttribute('aria-pressed', on); snd.textContent = !heard() ? 'Turn his sound on' : S.on.hum ? 'Sound on' : 'Sound off'; }
+  let told = 0;
+  const unlock = () => { if (!heard()) window.__gofer.sound.unlock().then(() => { soundButton(); if (told) $('toast').classList.remove('show'); }).catch(() => {}); };
+  let said = ''; for (const t of ['pointerdown', 'keydown']) window.addEventListener(t, () => { said = snd.textContent; }, true); // what the button offered as you pressed it; read before the unlock below can change it
+  for (const t of ['pointerdown', 'mousedown', 'touchend', 'click', 'keydown']) window.addEventListener(t, unlock, true);
+  snd.addEventListener('click', () => { window.__gofer.sound.unlock().then(() => { g.panelSet('hum', said !== 'Sound on'); said = ''; soundButton(); if (S.on.hum) window.__gofer.sound.play([4, 6, 8]); }).catch(() => {}); });
+  g.on('switched', ({ key }) => { if (key === 'hum') soundButton(); });
+  g.on('muted', () => { if (Date.now() - told < 6000) return; told = Date.now(); g.demo.toast('He\u2019s humming, but your browser keeps pages silent until you click. Click anywhere once to hear him.', 5000); });
+
   // the same gesture you'd make, played for you
   function showScratch() {
     if (window.__gofer.state() !== 'idle') return; const t0 = performance.now(), [x, y] = window.__gofer.where(), move = (mx, my) => window.dispatchEvent(new MouseEvent('mousemove', { clientX: mx, clientY: my, bubbles: true }));

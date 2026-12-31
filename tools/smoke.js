@@ -63,7 +63,7 @@ child.on('exit', (code) => {
     ['listen key: he holds a request until told to go', saw(/listen key: held the request true left when told true brought market_budget\.xlsx/)],
     ['back at rest he lies on his belly', saw(/at rest he lies down (rest|peer|preen|ruffle)/)],
     ['asleep: a passing pointer gets one opened eye, resting on him wakes him, a call has him up at once', saw(/asleep: passed over wake doze \| rested on wake (rest|peer|preen|ruffle) \| called roused listen box at once true/)],
-    ['a scratch: quick strokes bring the hand, the notes and the piano; crossing him does not; leaving ends it', saw(/scratch: crossing starts nothing true scratching true bliss cursor none notes [2-9]\d* sound true \| hand gone true sigh .*nothing opened true/)],
+    ['a scratch: quick strokes bring the hand, the notes and the piano; crossing him does not; leaving ends it', saw(/scratch: crossing starts nothing true scratching true bliss cursor none notes [2-9]\d* sound true [\d.]+ \| hand gone true sigh .*nothing opened true/)],
     ['a scratch with Piano notes off floats notes in silence', saw(/muted true notes [1-9]\d* sound false/)],
     ['the count keeps "never looked at" apart from "no"', (() => { const m = log.match(/"uninvited":\{"seen":(\d+),"kept":(\d+),"unseen":(\d+)/); return !!m && +m[1] === 1 && +m[2] === 0 && +m[3] >= 1; })()],
     ['quiet by default: Talk, his own trips, live sessions, the log and auto-start are off', (() => { const m = log.match(/panel: starts as (\{.*?\})/); if (!m) return false; const s = JSON.parse(m[1]); return s.carry && s.sets && s.hum && s.semantic && !s.talk && !s.autoMode && !s.live && !s.searchLog && !s.autostart; })()],

@@ -73,6 +73,17 @@
   const box = $('phases'), P = window.Creature.PHASES;
   const flight = document.createElement('button'); flight.type = 'button'; flight.textContent = 'The whole flight'; flight.addEventListener('click', () => { if (window.__gofer.state() === 'idle') window.__gofer.runTrip('task', 'lantern palette', []); }); box.appendChild(flight);
   for (const n of Object.keys(P)) { if (['fly', 'crouch', 'leap', 'flare', 'land', 'wait', 'offer', 'rest'].includes(n)) continue; const b = document.createElement('button'); b.type = 'button'; b.textContent = P[n].label; b.addEventListener('click', () => (n === 'bliss' ? showScratch() : n === 'doze' ? nap() : n === 'wake' || n === 'roused' ? nap(n) : window.__gofer.play(n))); box.appendChild(b); }
+  // Browsers keep a page silent until you click in it. Any click will do; the button says so, and plays three notes so you know it worked.
+  const snd = $('btnSound'), heard = () => window.__gofer.sound.ready();
+  function soundButton() { const on = heard() && S.on.hum; snd.classList.toggle('wants', !heard()); snd.setAttribute('aria-pressed', on); snd.textContent = !heard() ? 'Turn his sound on' : S.on.hum ? 'Sound on' : 'Sound off'; }
+  let told = 0;
+  const unlock = () => { if (!heard()) window.__gofer.sound.unlock().then(() => { soundButton(); if (told) $('toast').classList.remove('show'); }).catch(() => {}); };
+  let said = ''; for (const t of ['pointerdown', 'keydown']) window.addEventListener(t, () => { said = snd.textContent; }, true); // what the button offered as you pressed it; read before the unlock below can change it
+  for (const t of ['pointerdown', 'mousedown', 'touchend', 'click', 'keydown']) window.addEventListener(t, unlock, true);
+  snd.addEventListener('click', () => { window.__gofer.sound.unlock().then(() => { g.panelSet('hum', said !== 'Sound on'); said = ''; soundButton(); if (S.on.hum) window.__gofer.sound.play([4, 6, 8]); }).catch(() => {}); });
+  g.on('switched', ({ key }) => { if (key === 'hum') soundButton(); });
+  g.on('muted', () => { if (Date.now() - told < 6000) return; told = Date.now(); g.demo.toast('He\u2019s humming, but your browser keeps pages silent until you click. Click anywhere once to hear him.', 5000); });
+
   // the same gesture you'd make, played for you
   function showScratch() {
     if (window.__gofer.state() !== 'idle') return; const t0 = performance.now(), [x, y] = window.__gofer.where(), move = (mx, my) => window.dispatchEvent(new MouseEvent('mousemove', { clientX: mx, clientY: my, bubbles: true }));

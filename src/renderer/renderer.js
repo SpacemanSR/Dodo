@@ -506,7 +506,7 @@
   function overCreature(x, y) { if (!c.visible || mode === 'trip') return false; if (rubs.on) return touching(x, y); // in flight he never catches a click meant for your work
     const b = bodyCenter(); return Math.hypot(x - b.x, y - b.y) < 36; }
   function overNest(x, y) { if (!shelfItems.length || mode !== 'idle') return false; const l = L(); return Math.abs(x - (l.standX + 2)) < 26 && y > l.perchY + 4 && y < l.perchY + 40; }
-  function overDom(x, y) { const e = document.elementFromPoint(x, y); return !!(e && e !== document.body && e !== canvas && e !== document.documentElement); }
+  function overDom(x, y) { const e = document.elementFromPoint(x, y); return !!(e && e.closest('#card, #ask, #shelf, #grip, #status')); } // his own things only: in the web demo there's a page around him too
   /* Where Dodo and his UI are, so the host can catch clicks there even if Windows never forwards mouse moves to us. */
   let lastZones = '', lastZonesAt = 0;
   function reportZones(now) {
@@ -599,19 +599,26 @@
     notes.push({ x: c.x - 39 - (r.hx || 0), y: c.y - 38 + (r.hy || 0) + (r.drop || 0), vx: -20 - ((rubs.strokes * 0.618) % 1) * 44, vy: -26 - rubs.step * 2.6, rot: 0, phase: Math.random() * 6, age: 0, kind: [0, 1, 0, 2][(Math.random() * 4) | 0], color: ['blue', 'red', 'yellow'][rubs.strokes % 3], size: 0, full: 0.78 + Math.random() * 0.3 });
     if (can.hum) piano(rubs.step);
   }
-  /* A quiet little piano, made on the spot: a few decaying sine partials per note, softened. It lets go of the speakers a few seconds
-     after the last note. */
+  /* A soft little piano, made on the spot: a few decaying sine partials per note, with the edge taken off. In the app it lets go of
+     the speakers a few seconds after the last note. A web page may only sound once you've clicked in it, so there it is
+     opened by a click (unlock) and stays open. */
   const SCALE = [0, 2, 4, 7, 9]; let box = null, boxTimer = null;
+  function pianoBox() {
+    if (!box) { const a = new AudioContext(), soft = a.createBiquadFilter(), out = a.createGain(), meter = a.createAnalyser(); soft.type = 'lowpass'; soft.frequency.value = 3400; out.gain.value = 0.26; meter.fftSize = 2048; soft.connect(out); out.connect(a.destination); out.connect(meter); box = { a, soft, meter }; }
+    return box;
+  }
   function piano(step, late) {
     try {
-      if (!box) { const a = new AudioContext(), soft = a.createBiquadFilter(), out = a.createGain(); soft.type = 'lowpass'; soft.frequency.value = 3200; out.gain.value = 0.11; soft.connect(out); out.connect(a.destination); box = { a, soft }; }
+      const { a, soft } = pianoBox();
       // not allowed to sound yet: this note is dropped rather than saved up, or they'd all come out at once later
-      if (box.a.state !== 'running') { const asked = performance.now(); if (!late) box.a.resume().then(() => { if (performance.now() - asked < 150) piano(step, true); }).catch(() => {}); return; }
-      const { a, soft } = box, t0 = a.currentTime + 0.005, f = 392 * Math.pow(2, (SCALE[step % 5] + 12 * Math.floor(step / 5)) / 12);
+      if (a.state !== 'running') { const asked = performance.now(); if (!late) { a.resume().then(() => { if (performance.now() - asked < 150) piano(step, true); }).catch(() => {}); if (bridge.muted) setTimeout(() => { if (a.state !== 'running') bridge.muted(); }, 200); } return; }
+      const t0 = a.currentTime + 0.005, f = 392 * Math.pow(2, (SCALE[step % 5] + 12 * Math.floor(step / 5)) / 12);
       [[1, 1, 1.5], [2.001, 0.42, 0.95], [3.003, 0.2, 0.6], [4.01, 0.09, 0.4], [6.02, 0.035, 0.2]].forEach(([k, g, d]) => { const o = a.createOscillator(), v = a.createGain(); o.frequency.value = f * k; v.gain.setValueAtTime(0.0001, t0); v.gain.exponentialRampToValueAtTime(g * (0.8 + Math.random() * 0.2), t0 + 0.006); v.gain.exponentialRampToValueAtTime(0.0001, t0 + d); o.connect(v); v.connect(soft); o.start(t0); o.stop(t0 + d + 0.05); });
-      clearTimeout(boxTimer); boxTimer = setTimeout(() => { if (box) { box.a.close().catch(() => {}); box = null; } }, 4000);
+      clearTimeout(boxTimer); if (bridge.platform !== 'web') boxTimer = setTimeout(() => { if (box) { box.a.close().catch(() => {}); box = null; } }, 4000);
     } catch (e) { /* no speakers: the notes still float */ }
   }
+  /* how loud he is at this moment, measured at the way out to the speakers: 0 is silence */
+  function loudness() { if (!box || box.a.state !== 'running') return 0; const b = new Float32Array(2048); box.meter.getFloatTimeDomainData(b); let p = 0; for (const v of b) p = Math.max(p, Math.abs(v)); return +p.toFixed(3); }
   function drawScratch(now, dt) {
     if (rubs.on && ((rubs.off && now - rubs.off > SCRATCH.away) || now - rubs.last > SCRATCH.idle || mode !== 'idle')) endScratch();
     rubs.grow += ((rubs.on ? 1 : 0) - rubs.grow) * Math.min(1, dt * (rubs.on ? 16 : 11)); if (now - rubs.at > 60) rubs.vel *= Math.max(0, 1 - dt * 8);
@@ -751,5 +758,5 @@
   })();
 
   // expose a little for the demo page
-  window.__gofer = { runTrip, undo, scratch: () => ({ on: rubs.on, strokes: rubs.strokes, notes: notes.length, sounding: !!box }), lift: () => lift(held1(), el.cardHead), ask: () => (mode === 'ask' ? { text: el.askInput.value, ear: el.askEar.textContent, mic: !!mic } : null), state: () => mode, play: (n) => { if (mode !== 'idle' || !CR.PHASES[n]) return; stir(); setPose(n); if (!CR.PHASES[n].once || n === 'getup' || n === 'oops') { clearTimeout(poseTimer); poseTimer = setTimeout(() => { if (mode === 'idle' && c.pose === n) lieDown(); }, CR.PHASES[n].once || 6000); } if (n === 'doze') clearTimeout(poseTimer); /* he sleeps until something wakes him */ }, pose: () => c.pose, where: () => [c.x, c.y, c.scale, c.view, c.visible, c.pose], setHoldMs: (ms) => { holdMs = ms; } };
+  window.__gofer = { runTrip, undo, scratch: () => ({ on: rubs.on, strokes: rubs.strokes, notes: notes.length, loud: loudness() }), sound: { ready: () => !!box && box.a.state === 'running', unlock: () => pianoBox().a.resume(), play: (steps) => steps.forEach((n, i) => setTimeout(() => piano(n), i * 130)) }, lift: () => lift(held1(), el.cardHead), ask: () => (mode === 'ask' ? { text: el.askInput.value, ear: el.askEar.textContent, mic: !!mic } : null), state: () => mode, play: (n) => { if (mode !== 'idle' || !CR.PHASES[n]) return; stir(); setPose(n); if (!CR.PHASES[n].once || n === 'getup' || n === 'oops') { clearTimeout(poseTimer); poseTimer = setTimeout(() => { if (mode === 'idle' && c.pose === n) lieDown(); }, CR.PHASES[n].once || 6000); } if (n === 'doze') clearTimeout(poseTimer); /* he sleeps until something wakes him */ }, pose: () => c.pose, where: () => [c.x, c.y, c.scale, c.view, c.visible, c.pose], setHoldMs: (ms) => { holdMs = ms; } };
 })();

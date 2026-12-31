@@ -59,6 +59,7 @@
   window.gofer = {
     platform: 'web',
     setInteractive(on) { document.getElementById('stage').classList.toggle('live', !!on); },
+    muted() { window.gofer.emit('muted', {}); },
     focus() {}, mode() {}, saveUi() {}, past() {},
     menu() { window.gofer.emit('open-panel', {}); },
     getState: async () => ({ ready: true, count: docs.length, presentTimeoutSec: 14, eyelineFrac: 0.2, firstRun: true, ...sheetName() }),
