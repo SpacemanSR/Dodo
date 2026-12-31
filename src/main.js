@@ -104,7 +104,6 @@ function createOverlay() {
   // the only thing any of his pages may ever ask for is the microphone, and only his own window, with Talk on
   const ses = win.webContents.session, micOk = (wc, d) => settings.get('talk') && win && wc === win.webContents && !(d && (d.mediaType === 'video' || (d.mediaTypes || []).includes('video')));
   ses.setPermissionRequestHandler((wc, perm, cb, d) => cb(perm === 'media' && !!micOk(wc, d))); ses.setPermissionCheckHandler((wc, perm, _o, d) => perm === 'media' && !!micOk(wc, d));
-  ses.setSpellCheckerEnabled(false); // or Chromium goes online for a dictionary
   win.setMenu(null);
   win.setAlwaysOnTop(true, 'screen-saver', 1);
   win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
@@ -731,6 +730,8 @@ function migrateFromOldNames() {
 }
 
 app.whenReady().then(async () => {
+  // Chromium would fetch a spelling dictionary from Google before the first window opens. Nothing here spell-checks, and nothing goes online but the update check.
+  { const ses = require('electron').session.defaultSession; ses.setSpellCheckerLanguages([]); ses.setSpellCheckerEnabled(false); }
   try {
     migrateFromOldNames();
     settings = new Settings(userFile('settings.json'));

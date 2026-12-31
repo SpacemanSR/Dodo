@@ -28,6 +28,8 @@ if (!dev && !fs.existsSync(exe)) { console.error('not found: ' + exe); process.e
 console.log('launching ' + (dev ? 'dev app' : exe));
 // Talk hears a recording instead of a microphone
 cmdArgs.push('--use-fake-device-for-media-stream', '--use-file-for-fake-audio-capture=' + path.join(ROOT, 'tests', 'voice', 'riverfest-stuff.wav'));
+// …and Chromium keeps a list of every address it asks for
+const netLog = path.join(work, 'net.json'); cmdArgs.push('--log-net-log=' + netLog);
 const child = spawn(cmd, cmdArgs, { env, stdio: 'ignore' });
 const timer = setTimeout(() => { console.error('timed out after 240 s'); child.kill(); }, 240000);
 
@@ -41,7 +43,10 @@ child.on('exit', (code) => {
   console.log('\n--- what happened ---');
   grab(/engine init|scan done|embedder|context helper|\[ctx\]|fetch task|presenting after|\[smoke\] stats|failed|error/i).slice(0, 40).forEach((l) => console.log('  ' + l));
   const saw = (re) => re.test(log);
+  const net = fs.existsSync(netLog) ? fs.readFileSync(netLog, 'utf8') : null, asked = net == null ? null : [...new Set((net.match(/"url":"[^"]+"/g) || []).map((x) => x.slice(7, -1)))].filter((u) => /^(https?|wss?):/.test(u));
+  const strays = asked && asked.filter((u) => !/^https:\/\/(api\.)?github\.com\//.test(u)); if (asked) console.log('  addresses asked for: ' + (asked.join(', ') || 'none'));
   const checks = [
+    ['nothing goes online except the update check', !!strays && net.length > 1000 && strays.length === 0],
     ['engine started and indexed the fixtures', /scan done: 1\d docs/.test(log)],
     ['meaning search loaded the bundled model', /embedder ready/.test(log)],
     ['meaning-only request found the budget', /fetch task .*→ market_budget\.xlsx/.test(log)],
