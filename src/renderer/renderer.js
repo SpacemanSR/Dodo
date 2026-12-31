@@ -9,7 +9,7 @@
   const canvas = document.getElementById('stage');
   const ctx = canvas.getContext('2d');
   const $ = (id) => document.getElementById(id);
-  const el = { hello: $('hello'), ask: $('ask'), askInput: $('askInput'), status: $('status'), card: $('card'),
+  const el = { hello: $('hello'), ask: $('ask'), askInput: $('askInput'), askGo: $('askGo'), status: $('status'), card: $('card'),
     cardIcon: $('cardIcon'), cardName: $('cardName'), cardMeta: $('cardMeta'), cardReason: $('cardReason'),
     cardSnippet: $('cardSnippet'), cardTerms: $('cardTerms'), cardTimer: $('cardTimer'),
     cardPreview: $('cardPreview'), cardImg: $('cardImg'), cardPreviewNote: $('cardPreviewNote'), cardRetry: $('cardRetry'), cardNo: $('cardNo'), cardUndo: $('cardUndo'), shelf: $('shelf') };
@@ -18,7 +18,7 @@
   // ---------- state ----------
   const c = { x: 0, y: 0, facing: -1, pose: 'rest', poseAt: performance.now(), rig: null, nod: 0, flap: 0, carrying: false, blink: 0,
     squash: 1, lookDir: 0, visible: true,
-    view: 'side', scale: 1, squeeze: 1 };   // view: side | away | toward; scale is how near he is; squeeze is how edge-on, mid-turn
+    view: 'side', scale: 1, squeeze: 1, bank: 0, brake: 0 };   // view: side | away | toward; scale is how near he is; squeeze is how edge-on, mid-turn
   const puffs = [], feathers = [], glints = [];
   let mode = 'idle';           // idle | ask | trip | waiting | present | happy
   let indexReady = false, docCount = 0, indexNote = '';
@@ -61,66 +61,73 @@
 
   /* The flight has depth. He leaves by turning his back and flying into the screen, shrinking toward a vanishing
      point until he's a speck; he comes back out of the same point facing you, growing as he gets nearer.
-     from/to are how near he is (1 = on his perch, 0.05 = a speck, above 1 = closer to you than the screen).
-     His place on screen follows from that, along the line from the vanishing point vp to `near`, plus a little climb. */
+     It is one unbroken curve: keys are places he passes through ([when 0..1, x, y, how near]; near 1 = on his perch,
+     0.05 = a speck, above 1 = closer to you than the screen), taken in perspective from the vanishing point, so he
+     neither stops nor corners between them. `turn` is when he swings round to the other view; `on` are cues. */
   const SPECK = 0.05;
-  function flyDepth(view, vp, near, from, to, ms, o) {
-    o = o || {};
+  function flight(keys, vp, ms, o) {
+    const K = keys.map(([u, x, y, n]) => ({ u, v: [(x - vp[0]) / n, (y - vp[1]) / n, Math.log(n)] })), cues = (o.on || []).slice();
+    const slope = (i, j) => K[j].v.map((a, d) => (a - K[i].v[d]) / (K[j].u - K[i].u));
+    K.forEach((k, i) => { k.m = i === 0 ? slope(0, 1) : i === K.length - 1 ? slope(i - 1, i) : slope(i - 1, i).map((a, d) => { const b = slope(i, i + 1)[d], h0 = K[i].u - K[i - 1].u, h1 = K[i + 1].u - K[i].u; return (a * h1 + b * h0) / (h0 + h1); }); });
+    const at = (u) => { let i = 0; while (i < K.length - 2 && u > K[i + 1].u) i++; const a = K[i], b = K[i + 1], h = b.u - a.u, q = (u - a.u) / h, q2 = q * q, q3 = q2 * q;
+      const w = a.v.map((_, d) => (2 * q3 - 3 * q2 + 1) * a.v[d] + (q3 - 2 * q2 + q) * h * a.m[d] + (3 * q2 - 2 * q3) * b.v[d] + (q3 - q2) * h * b.m[d]); const n = Math.exp(w[2]); return [vp[0] + w[0] * n, vp[1] + w[1] * n, n]; };
     return new Promise((resolve) => {
-      const t0 = performance.now(); let last = t0;
-      const d0 = 1 / from - 1, d1 = 1 / to - 1, sN = Math.max(from, to);
-      c.view = view; setPose('fly'); c.facing = -1;
+      const t0 = performance.now(); let last = t0, px = null;
+      c.facing = -1; c.view = o.view;
       tweens.add({ step(now) {
-        const u = Math.min(1, (now - t0) / ms), k = to < from ? Math.pow(u, 2.1) : 1 - Math.pow(1 - u, 2.1);
-        const s = 1 / (1 + d0 + (d1 - d0) * k), w = (s - SPECK) / (sN - SPECK);
-        c.scale = s; c.x = vp[0] + (near[0] - vp[0]) * w; c.y = vp[1] + (near[1] - vp[1]) * w - Math.sin(Math.PI * Math.min(1, w)) * (o.climb || 0);
-        c.flap += (now - last) / 1000 * 26; last = now;
-        if (u >= 1) { tweens.delete(this); resolve(); }
+        const u = Math.min(1, (now - t0) / ms), dt = Math.max(1, now - last) / 1000, [x, y, n] = at(u); last = now;
+        // he leans into the curve, a little late
+        const want = px == null ? 0 : Math.max(-0.42, Math.min(0.42, (x - px) / dt / (Math.max(n, 0.12) * 1500))); c.bank += (want - c.bank) * Math.min(1, dt * 9); px = x;
+        c.x = x; c.y = y; c.scale = n; c.flap += dt * beat * (c.brake > 0.2 ? 1.25 : 1); c.brake = o.brake ? Math.max(0, Math.min(1, (u - o.brake) / 0.14)) : 0;
+        if (o.turn) { const w = (u - o.turn[0]) / (o.turn[1] - o.turn[0]); if (w <= 0 || w >= 1) c.squeeze = 1; else c.squeeze = Math.max(0.12, Math.abs(Math.cos(Math.PI * w))); if (w > 0.5) c.view = o.turn[2]; }
+        while (cues.length && u >= cues[0][0]) cues.shift()[1]();
+        if (u >= 1) { tweens.delete(this); c.squeeze = 1; c.bank = 0; c.brake = 0; resolve(); }
       } });
     });
   }
-  /* Turn between side-on and front/back views: narrow to a sliver, swap the drawing, open out again. */
-  async function turnTo(view, ms) { const a = tween(c, { squeeze: 0.15 }, ms / 2, ease.in); await a; c.view = view; c.facing = -1; await tween(c, { squeeze: 1 }, ms / 2, ease.out); }
+  const calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)');
   /* Still searching: a speck going round and round, far away. */
   let orbit = null;
   function circle(vp) {
     const o = orbit = { done: false }; const t0 = performance.now(); let r = 0;
-    c.view = 'toward'; c.scale = 0.1; c.carrying = false; c.visible = true;
+    c.view = 'toward'; c.bank = 0; c.brake = 0; c.scale = 0.1; c.carrying = false; c.visible = true;
     tweens.add({ step(now) { const u = (now - t0) / 1000; r += ((o.done ? 0 : 1) - r) * 0.12; c.view = Math.cos(u * 3) > 0 ? 'away' : 'toward'; c.flap = u * 26;
       c.x = vp[0] + Math.sin(u * 3) * 30 * r; c.y = vp[1] - Math.cos(u * 3) * 8 * r; c.scale = 0.1 - Math.cos(u * 3) * 0.02 * r;
       if (o.done && r < 0.1) { tweens.delete(this); if (orbit === o) orbit = null; } } });
   }
-  function flapping(ms) { const t0 = performance.now(); let last = t0; tweens.add({ step(now) { c.flap += (now - last) / 1000 * 26; last = now; if (now - t0 >= ms) tweens.delete(this); } }); }
-  const calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)');
-  async function land(soft) { setPose('land'); c.squash = soft ? 0.9 : 0.78; if (!soft) dust(); await tween(c, { squash: 1.05 }, 120, ease.out); await tween(c, { squash: 1 }, 110, ease.inOut); }
+  /* touch down: the weight arrives in the springs, so he sinks, rebounds and settles by himself */
+  async function land(soft) { setPose('land'); if (c.rig) { c.rig.v.drop += soft ? 45 : 110; c.rig.v.hy += soft ? 20 : 60; } if (!soft) dust(); await wait(soft ? 380 : 460); }
   function dust() { const l = L(); for (let i = 0; i < 4; i++) puffs.push({ x: c.x + (Math.random() - 0.5) * 30, y: l.perchY - 1, r: 2 + Math.random() * 3, vx: (Math.random() - 0.5) * 50, vy: -10 - Math.random() * 20, life: 0.8 }); }
   function glint(p) { glints.push({ x: p[0], y: p[1], life: 1 }); } // where he went, and where he'll come from
   function shed(n) { const cols = [CR.colors.red, CR.colors.yellow, CR.colors.blue]; for (let i = 0; i < n; i++) feathers.push({ x: c.x + (Math.random() - 0.5) * 24, y: c.y - 24, vx: (Math.random() - 0.5) * 40, vy: -30 - Math.random() * 20, rot: Math.random() * 6, vr: (Math.random() - 0.5) * 3, alpha: 1.3, color: cols[(Math.random() * 3) | 0] }); }
 
   // ---------- phases ----------
-  /* A phase from creature.js. One-off phases (a preen, a ruffle, a bow) play through and hand over to `then`. */
+  /* A phase from creature.js. One-off phases (a preen, a bow, settling down) play through and hand over to the
+     phase named as their `next`. */
   let poseTimer = null;
-  function setPose(name, then) {
-    clearTimeout(poseTimer); poseTimer = null;
-    if (c.pose !== name || CR.PHASES[name].once) { c.pose = name; c.poseAt = performance.now(); }
-    if (then && CR.PHASES[name].once) poseTimer = setTimeout(() => { if (c.pose === name) setPose(then); }, CR.PHASES[name].once);
+  function setPose(name) {
+    clearTimeout(poseTimer); poseTimer = null; const ph = CR.PHASES[name];
+    if (c.pose !== name || ph.once) { c.pose = name; c.poseAt = performance.now(); }
+    if (ph.once && ph.next) poseTimer = setTimeout(() => { if (c.pose === name) setPose(ph.next); }, ph.once);
   }
+  const onBelly = () => ['rest', 'doze', 'peer', 'preen', 'ruffle', 'lay', 'perk', 'read'].includes(c.pose);
+  const lieDown = () => setPose(onBelly() ? 'rest' : 'settle');
   /* What he does when there's nothing to do: mostly nothing. A small fidget every minute or so, never while you're
      being offered anything, and after five quiet minutes he dozes off. A live session keeps him awake. */
   let lastStir = performance.now();
   const FIDGETS = ['peer', 'preen', 'ruffle', 'peer'], DOZE_MS = 5 * 60000;
-  function stir() { lastStir = performance.now(); if (c.pose === 'doze') setPose('perk', 'rest'); }
+  function stir() { lastStir = performance.now(); if (c.pose === 'doze') setPose('perk'); }
   (async function fidgetLoop() {
     for (;;) {
       await wait(40000 + Math.random() * 50000);
       if (mode !== 'idle' || c.pose !== 'rest' || (calm && calm.matches)) continue;
       if (!liveOn && performance.now() - lastStir > DOZE_MS) setPose('doze');
-      else if (!hover) setPose(FIDGETS[(Math.random() * FIDGETS.length) | 0], 'rest');
+      else if (!hover) setPose(FIDGETS[(Math.random() * FIDGETS.length) | 0]);
     }
   })();
 
   // ---------- blinking / looking ----------
-  async function blinkLoop() { while (true) { await wait(2500 + Math.random() * 3500); if (mode === 'idle' || mode === 'waiting' || mode === 'present') { await tween(c, { blink: 1 }, 70); await tween(c, { blink: 0 }, 90); } } }
+  async function blinkLoop() { while (true) { await wait(2500 + Math.random() * 3500); if (mode === 'idle' || mode === 'waiting' || mode === 'present') { await tween(c, { blink: 1 }, 95, ease.inOut); await tween(c, { blink: 0 }, 150, ease.out); } } }
   blinkLoop();
 
   // ---------- the trip ----------
@@ -129,10 +136,11 @@
      means "found". A trip you asked for uses the room it needs and swoops up close before he lands. One he chose
      himself happens right at his perch, and he never comes nearer than his own size, so nothing crosses your work. */
   const PACE = {
-    brisk:  { crouch: 130, turn: 150, out: 560, away: 320, back: 760, land: 300 },
-    stroll: { crouch: 220, turn: 240, out: 1050, away: 800, back: 1400, land: 460 }
+    quick:    { crouch: 190, out: 760, away: 280, back: 1050, flap: 25 },
+    moderate: { crouch: 340, out: 1350, away: 350, back: 1850, flap: 17 },
+    gliding:  { crouch: 420, out: 2000, away: 600, back: 2750, flap: 13 }
   };
-  let tripPace = 'brisk';
+  let pace = 'moderate', beat = PACE.moderate.flap; // beat: how fast he flaps, in step with the pace
   /* o.invited: false when he's going on his own idea. It decides both the route and what happens when he lands. */
   async function runTrip(tripMode, task, excludes, o) {
     if (mode !== 'idle' && mode !== 'present') return;
@@ -141,19 +149,20 @@
     hideCard(false); hideStatus(); el.hello.classList.add('hidden'); clearTimeout(waitTimer);
     trip = { mode: tripMode, task, excludes: excludes || [], invited: o.recall ? o.recall.invited : invited, recalled: !!o.recall, id: Date.now() };
     mode = 'trip'; placeShelf();
-    const l = L(), P = PACE[tripPace] || PACE.brisk;
+    const l = L(), P = PACE[pace] || PACE.moderate; beat = P.flap;
     const fetchP = (o.recall ? bridge.recall(o.recall.id).then((p) => (p && !p.gone ? { found: true, proposal: p } : { found: false, gone: true }))
       : bridge.fetch({ mode: tripMode, task: task || null, exclude: trip.excludes, invited })).catch((e) => ({ found: false, error: String(e) }));
 
     c.lookDir = 0; c.blink = 0; c.facing = -1; stir();
     if (o.recall) { setPose('oops'); await wait(CR.PHASES.oops.once); } // a double take, then straight back out
-    setPose('crouch'); await tween(c, { squash: 0.86 }, P.crouch, ease.out); c.squash = 1; setPose('fly'); c.carrying = false;
+    setPose('crouch'); await wait(P.crouch); c.carrying = false; setPose('leap');
     if (invited) shed(2);
     // the vanishing point: out over the screen when you sent him, just behind his perch when it was his idea
-    const vp = invited ? [l.standX - 250, l.perchY + 30] : [l.standX - 30, l.perchY - 34];
-    const lift = invited ? 26 : 12;
-    flapping(P.turn); await Promise.all([turnTo('away', P.turn), tween(c, { y: l.perchY - lift }, P.turn, ease.out)]);
-    await flyDepth('away', vp, [l.standX, l.perchY - lift], 1, SPECK, P.out, { climb: invited ? 46 : 10 });
+    const vp = invited ? [l.standX - 250, l.perchY + 24] : [l.standX - 28, l.perchY - 30], X = l.standX, Y = l.perchY;
+    await flight(invited
+      ? [[0, X, Y, 1], [0.13, X + 1, Y - 34, 1.06], [0.36, X - 34, Y - 62, 0.8], [0.68, X - 176, Y - 26, 0.26], [1, vp[0] + 1, vp[1] - 3, SPECK]]
+      : [[0, X, Y, 1], [0.2, X, Y - 20, 0.98], [0.45, X - 8, Y - 36, 0.66], [1, vp[0], vp[1] - 1, SPECK]],
+      vp, P.out, { view: 'side', turn: invited ? [0.1, 0.32, 'away'] : [0.12, 0.36, 'away'] });
     c.visible = false; if (invited) glint(vp); syncInteractive();
 
     const t0 = performance.now(), floor = o.recall ? 140 : P.away;
@@ -165,22 +174,23 @@
 
     if (invited) glint(vp);
     c.visible = true; c.carrying = !!res.found;
-    const m = L(), close = invited && !(calm && calm.matches) ? 1.7 : 1;   // how near he swoops before landing
-    const near = invited ? [m.standX - 118, m.perchY + 34] : [m.standX, m.perchY - lift];
-    await flyDepth('toward', vp, near, SPECK, close, P.back, { climb: invited ? 30 : 10 });
-    flapping(P.land);
-    await Promise.all([turnTo('side', P.land * 0.6), tween(c, { scale: 1, x: m.standX }, P.land, ease.inOut),
-      tween(c, { y: m.perchY - lift }, P.land * 0.6, ease.out).then(() => tween(c, { y: m.perchY }, P.land * 0.4, ease.in))]);
-    c.x = m.standX; c.y = m.perchY; c.scale = 1; c.squeeze = 1; c.view = 'side';
+    const m = L(), near = calm && calm.matches ? 1 : 1.62, X2 = m.standX, Y2 = m.perchY; // how close he swoops before landing
+    setPose('fly');
+    await flight(invited
+      ? [[0, vp[0] + 1, vp[1] - 3, SPECK], [0.4, X2 - 214, Y2 - 4, 0.42], [0.67, X2 - 138, Y2 + 30, near], [0.87, X2 - 26, Y2 - 32, 1.12], [1, X2, Y2, 1]]
+      : [[0, vp[0], vp[1] - 1, SPECK], [0.5, X2 - 14, Y2 - 34, 0.5], [0.8, X2 - 3, Y2 - 22, 0.97], [1, X2, Y2, 1]],
+      vp, P.back, { view: 'toward', turn: invited ? [0.68, 0.86, 'side'] : [0.55, 0.78, 'side'], brake: invited ? 0.54 : 0.42, on: [[invited ? 0.7 : 0.6, () => setPose('flare')]] });
+    c.x = X2; c.y = Y2; c.scale = 1; c.view = 'side';
     await land(!invited);
 
     if (res.found) {
       trip.proposal = res.proposal; trip.alternativesLeft = res.alternativesLeft; trip.previewP = previewP;
-      if (invited) { mode = 'present'; setPose('offer'); await wait(160); showCard(res.proposal, o.recall ? 'Back again. I haven\u2019t counted that against it.' : res.proposal.reason || res.reason, previewP); }
+      if (invited) { mode = 'present'; setPose('offer'); const mine = trip; await wait(160); if (mode !== 'present' || trip !== mine) return; // you may have waved him off already
+        showCard(res.proposal, o.recall ? 'Back again. I haven\u2019t counted that against it.' : res.proposal.reason || res.reason, previewP); }
       else waitToBeSeen();
-    } else if (!invited) { setPose('rest'); mode = 'idle'; trip = null; } // his idea, his problem: no announcement
+    } else if (!invited) { lieDown(); mode = 'idle'; trip = null; } // his idea, his problem: no announcement
     else {
-      setPose('shrug', 'rest');
+      setPose('shrug');
       const more = (excludes || []).length > 0;
       showStatus(res.error ? 'Something went wrong. Check the log.' : res.gone ? 'That file isn\u2019t there any more.' : more ? 'Nothing better than that.' : tripMode === 'task' ? 'Couldn\u2019t find it. Right-click me if I missed one.' : 'That was the best I had.', more ? 7000 : 4200, more && !res.gone && past.length ? { label: 'Bring the last one back', fn: undo } : null);
       mode = 'idle'; trip = null;
@@ -199,7 +209,7 @@
   async function putAway() {
     if (mode !== 'waiting' || !trip) return;
     const p = trip.proposal; bridge.decide({ id: p.id, outcome: 'unseen' }); remember(trip);
-    c.carrying = false; setPose('rest'); mode = 'idle'; trip = null; placeShelf(); syncInteractive();
+    c.carrying = false; lieDown(); mode = 'idle'; trip = null; placeShelf(); syncInteractive();
   }
   function lookAtIt() {
     if (mode !== 'waiting' || !trip) return;
@@ -295,13 +305,13 @@
     if (!(was.recalled && outcome === 'ignore')) bridge.decide({ id: p.id, outcome });
     remember(was); stir();
     if (outcome === 'accept' || outcome === 'reveal') {
-      hideCard(true); mode = 'happy'; c.carrying = false; setPose('happy', 'rest'); shed(3);
-      await wait(1100); if (mode === 'happy') { mode = 'idle'; trip = null; }
+      hideCard(true); mode = 'happy'; c.carrying = false; setPose('happy'); shed(3);
+      await wait(1300); if (mode === 'happy') { mode = 'idle'; trip = null; }
     } else if (outcome === 'retry') {
       hideCard(false); await wait(120);
       mode = 'idle'; runTrip(was.mode, was.task, excludes, { invited: true }); // you told him to go, so this one is asked for
     } else { // ignore / dismiss
-      hideCard(false); c.carrying = false; if (outcome === 'dismiss') setPose('okay', 'rest'); else setPose('rest'); mode = 'idle'; trip = null;
+      hideCard(false); c.carrying = false; if (outcome === 'dismiss') setPose('okay'); else lieDown(); mode = 'idle'; trip = null;
       if (outcome === 'dismiss') showStatus(was.invited ? 'Okay.' : p.forDoc ? 'Okay. Not with ' + shorten(p.forDoc) + ' again.' : 'Okay. I won\u2019t bring that one again here.', 6000, { label: 'Undo', fn: undo });
     }
     placeShelf(); syncInteractive();
@@ -325,20 +335,43 @@
   el.card.addEventListener('mouseleave', resumeCardTimer);
 
   // ---------- ask bubble ----------
+  /* He gets up and listens. What you type stays with him until you send him: Enter, Go, or the listen key again.
+     Click back into your work and he holds the request, poised, for as long as you like. He never leaves early. */
+  let held = false, askedAt = 0;
+  const request = () => el.askInput.value.trim();
   function openAsk() {
-    mode = 'ask'; stir(); setPose('listen'); c.lookDir = 0; hideStatus(); placeShelf();
-    const l = L(); el.ask.classList.remove('hidden');
-    el.ask.style.left = (l.standX - 60 - 280) + 'px'; el.ask.style.top = (c.y - 70) + 'px';
-    bridge.focus(true); el.askInput.value = ''; setTimeout(() => el.askInput.focus(), 30);
+    const lying = onBelly();
+    mode = 'ask'; held = false; askedAt = performance.now(); stir(); setPose(lying ? 'getup' : 'listen'); c.lookDir = 0; hideStatus(); placeShelf();
+    const l = L(); el.ask.classList.remove('hidden', 'held', 'has');
+    el.ask.style.left = Math.max(8, l.standX - 64 - 316) + 'px'; el.ask.style.top = Math.max(8, l.perchY - 74) + 'px';
+    el.askInput.value = ''; focusAsk();
     // Windows sometimes refuses the first request for the keyboard (right after another app opened); ask again.
-    setTimeout(() => { if (mode === 'ask' && !document.hasFocus()) { bridge.focus(true); setTimeout(() => el.askInput.focus(), 60); } }, 250);
+    setTimeout(() => { if (mode === 'ask' && !held && !document.hasFocus()) focusAsk(); }, 250);
   }
-  function closeAsk() { el.ask.classList.add('hidden'); bridge.focus(false); if (mode === 'ask') { mode = 'idle'; setPose('rest'); } syncInteractive(); }
-  el.askInput.addEventListener('input', () => { c.nod = 1; }); // he nods along as you type
+  function focusAsk() { held = false; el.ask.classList.remove('held'); bridge.focus(true); setTimeout(() => el.askInput.focus(), 30); }
+  function closeAsk() { el.ask.classList.add('hidden'); held = false; bridge.focus(false); if (mode === 'ask') { mode = 'idle'; lieDown(); } syncInteractive(); }
+  function go() { const q = request(); if (!q) return closeAsk(); el.ask.classList.add('hidden'); held = false; bridge.focus(false); mode = 'idle'; if (UNDO_WORDS.test(q)) undo(); else runTrip('task', q, []); }
+  function hold() { if (mode !== 'ask' || held) return; held = true; el.ask.classList.add('held'); setPose('ready'); syncInteractive(); }
+  /* the listen key */
+  function listenKey() {
+    if (mode === 'waiting') lookAtIt();
+    else if (mode === 'ask') { if (request()) go(); else if (held || !document.hasFocus()) focusAsk(); else closeAsk(); }
+    else if (mode === 'present') decide('ignore').then(() => { if (mode === 'idle') openAsk(); });
+    else if ((mode === 'idle' || mode === 'happy') && !dragging) { trip = null; openAsk(); }
+  }
+  el.askInput.addEventListener('input', () => { // he nods along as you type, and once there's something to do he's ready to go
+    c.nod = 1; const has = !!request(); el.ask.classList.toggle('has', has); if (c.pose !== 'getup' || has) setPose(has ? 'ready' : 'listen');
+  });
+  el.askInput.addEventListener('focus', () => { if (held) { held = false; el.ask.classList.remove('held'); } });
+  el.askInput.addEventListener('blur', () => { // you've gone back to your work: hold the request, or give up if there wasn't one
+    setTimeout(() => { if (mode !== 'ask' || (document.hasFocus() && document.activeElement === el.askInput)) return; if (request()) hold(); else if (performance.now() - askedAt > 900) closeAsk(); }, performance.now() - askedAt < 900 ? 1000 : 120);
+  });
   el.askInput.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') { e.preventDefault(); closeAsk(); }
-    else if (e.key === 'Enter') { e.preventDefault(); const q = el.askInput.value.trim(); closeAsk(); if (q) { if (UNDO_WORDS.test(q)) undo(); else runTrip('task', q, []); } }
+    else if (e.key === 'Enter') { e.preventDefault(); go(); }
   });
+  el.askGo.addEventListener('mousedown', (e) => { e.preventDefault(); e.stopPropagation(); }); // keeps the keyboard in the box
+  el.askGo.addEventListener('mouseup', (e) => { if (e.button !== 0) return; e.stopPropagation(); go(); });
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && mode === 'present') decide('dismiss');
     else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && mode !== 'ask' && past.length) { e.preventDefault(); undo(); }
@@ -373,7 +406,7 @@
     if (key !== lastZones) { lastZones = key; lastZonesAt = now; bridge.hitZones(z); }
   }
   function syncInteractive() {
-    const want = hover || overNest(mouse.x, mouse.y) || overDom(mouse.x, mouse.y) || mode === 'ask' || !!dragging;
+    const want = hover || overNest(mouse.x, mouse.y) || overDom(mouse.x, mouse.y) || !!dragging; // with the box open, clicks elsewhere still go to your work
     if (want !== interactive) { interactive = want; bridge.setInteractive(want); }
     canvas.classList.toggle('hand', hover && !dragging); canvas.classList.toggle('grab', !!dragging);
   }
@@ -381,6 +414,7 @@
     mouse.x = e.clientX; mouse.y = e.clientY;
     const h = overCreature(e.clientX, e.clientY); if (h && (!hover || !hoverSince)) hoverSince = performance.now(); if (h && !hover) stir(); hover = h;
     peekNest();
+    if (dragging && e.buttons === 0 && e.isTrusted) letGo();
     if (dragging && !dragging.fixed) { if (!dragging.moved && Math.abs(e.clientY - dragging.y0) > 4) dragging.moved = true;
       if (dragging.moved) { const l = L(); eyelineFrac = Math.min(0.9, Math.max(0.06, e.clientY / l.H)); snapToPerch(); if (c.pose !== 'drag') setPose('drag'); } }
     syncInteractive();
@@ -391,29 +425,32 @@
     if (!overCreature(e.clientX, e.clientY)) return;
     if (mode === 'waiting') { if (bridge.click) bridge.click({ on: 'him', mode }); lookAtIt(); return; } // the first click is "show me"
     if (bridge.click) bridge.click({ on: 'him', mode, x: e.clientX, y: e.clientY, focused: document.hasFocus() });
-    if (mode === 'happy') { mode = 'idle'; setPose('rest'); trip = null; } // don't make him wait out his little celebration
-    if (mode === 'idle' || mode === 'present') dragging = { y0: e.clientY, moved: false, fixed: mode !== 'idle' };
+    if (mode === 'happy') { mode = 'idle'; lieDown(); trip = null; } // don't make him wait out his little celebration
+    if (mode === 'idle' || mode === 'present') { const d = dragging = { y0: e.clientY, moved: false, fixed: mode !== 'idle' }; setTimeout(() => { if (dragging === d && !d.moved) letGo(); }, 600); }
   });
   window.addEventListener('mouseup', (e) => {
     if (e.button !== 0) return;
-    if (dragging) {
+    if (dragging) { letGo(); return; }
+    cardPress = false;
+    if (mode === 'ask' && held && overCreature(e.clientX, e.clientY)) focusAsk();
+  });
+  /* the end of a press on him. Windows sometimes loses the release (another window opening at the wrong moment), so a press
+     that goes nowhere for a moment, or a move with no button down, ends it too. */
+  function letGo() {
       const d = dragging; dragging = null;
-      if (d.moved) { bridge.saveUi({ eyelineFrac }); setPose('land', 'rest'); }
+      if (d.moved) { bridge.saveUi({ eyelineFrac }); setPose('land'); }
       else if (mode === 'idle') openAsk();
       // Clicking him always means "I have a new job for you": the card steps aside (a soft no) and the box opens.
       else if (mode === 'present') decide('ignore').then(() => { if (mode === 'idle') openAsk(); });
-      syncInteractive(); return;
-    }
-    cardPress = false;
-    if (mode === 'ask' && !overCreature(e.clientX, e.clientY) && !overDom(e.clientX, e.clientY)) closeAsk();
-  });
+      syncInteractive();
+  }
   canvas.addEventListener('contextmenu', (e) => { e.preventDefault(); if (overCreature(e.clientX, e.clientY)) bridge.menu({ x: e.clientX, y: e.clientY }); });
 
   // ---------- host events ----------
   bridge.on('index-progress', (p) => {
     const was = indexReady; indexReady = !!p.ready; docCount = p.count || 0; indexNote = p.note || '';
     if (!indexReady) { if (mode === 'idle') setPose('read'); showStatus('Reading your folders… ' + docCount.toLocaleString() + ' files', 0); }
-    else if (!was) { if (mode === 'idle') setPose('perk', 'rest'); if (el.hello.classList.contains('hidden')) showStatus('Ready · ' + docCount.toLocaleString() + ' files indexed', 2600); }
+    else if (!was) { if (mode === 'idle') setPose('perk'); if (el.hello.classList.contains('hidden')) showStatus('Ready · ' + docCount.toLocaleString() + ' files indexed', 2600); }
   });
   bridge.on('status', (m) => { if (m && m.text) showStatus(m.text, 6000); });
   bridge.on('auto-trip', (d) => { if (mode === 'idle' && !dragging) runTrip(d && d.live ? 'live' : 'auto', null, [], { invited: false }); });
@@ -422,10 +459,10 @@
      Rest the pointer on him or the nest and the names open; move away and they fold up again. */
   let nestOpen = false, nestTimer = null, nestBump = 0, eggGrow = 1;
   const eggs = new Map(); // find id -> colour; the egg and its name tag match, and a find keeps its colour
-  bridge.on('live', (s) => { liveOn = !!s.on; if (mode === 'idle') { stir(); setPose('perk', 'rest'); } if (s.note) showStatus(s.note, 3200); if (!liveOn) renderShelf([]); });
+  bridge.on('live', (s) => { liveOn = !!s.on; if (mode === 'idle') { stir(); setPose('perk'); } if (s.note) showStatus(s.note, 3200); if (!liveOn) renderShelf([]); });
   bridge.on('shelf', (items) => renderShelf(items || []));
   function renderShelf(items) {
-    if (items.some((it) => !eggs.has(it.id))) { nestBump = 1; eggGrow = 0; if (mode === 'idle' && c.pose !== 'doze') setPose('lay', 'rest'); }
+    if (items.some((it) => !eggs.has(it.id))) { nestBump = 1; eggGrow = 0; if (mode === 'idle' && c.pose !== 'doze') setPose('lay'); }
     shelfItems = items; if (!items.length) nestOpen = false;
     for (const id of [...eggs.keys()]) if (!items.some((it) => it.id === id)) eggs.delete(id);
     for (const it of items) if (!eggs.has(it.id)) eggs.set(it.id, ['red', 'yellow', 'blue'].find((k) => ![...eggs.values()].includes(k)) || 'red');
@@ -468,34 +505,35 @@
     mode = 'present'; stir(); setPose('offer'); c.carrying = true; c.facing = -1; placeShelf();
     const previewP = bridge.preview ? bridge.preview(p.id).catch(() => null) : null;
     trip.previewP = previewP;
-    await wait(180);
+    const mine = trip; await wait(180); if (mode !== 'present' || trip !== mine) return;
     showCard(p, p.reason, previewP); syncInteractive();
   }
   bridge.on('resize', () => resize());
   bridge.on('undo', () => undo());
-  bridge.on('ask', () => { if (mode === 'waiting') lookAtIt(); else if (mode === 'idle' && !dragging) openAsk(); });
+  bridge.on('listen', () => listenKey());
+  bridge.on('ask', () => { if (mode === 'waiting') lookAtIt(); else if (mode === 'ask') focusAsk(); else if (mode === 'idle' && !dragging) openAsk(); });
   let lastSentMode = null;
   setInterval(() => { if (mode !== lastSentMode) { lastSentMode = mode; if (bridge.mode) bridge.mode(mode); } }, 400);
-  bridge.on('settings', (s) => { if (s.tripPace) tripPace = s.tripPace; if (s.presentTimeoutSec) presentTimeoutSec = s.presentTimeoutSec; if (s.holdMin) holdMs = s.holdMin * 60000; if (s.eyelineFrac) { eyelineFrac = s.eyelineFrac; if (mode === 'idle') snapToPerch(); } });
+  bridge.on('settings', (s) => { if (s.pace) pace = s.pace; if (s.presentTimeoutSec) presentTimeoutSec = s.presentTimeoutSec; if (s.holdMin) holdMs = s.holdMin * 60000; if (s.eyelineFrac) { eyelineFrac = s.eyelineFrac; if (mode === 'idle') snapToPerch(); } });
 
   // ---------- drawing ----------
   function drawCreature(t) {
     ctx.save(); ctx.translate(c.x, c.y); ctx.scale(c.scale, c.scale);
     if (c.scale < 0.12) ctx.globalAlpha = Math.max(0, (c.scale - SPECK) / (0.12 - SPECK)); // distance haze
     if (c.view === 'side') { ctx.scale(c.squeeze, 1); CR.drawBird(ctx, { facing: c.facing, rig: c.rig, pt: (performance.now() - c.poseAt) / 1000, flap: c.flap, carrying: c.carrying, blink: c.blink, squash: c.squash, lookDir: c.lookDir, t }); }
-    else CR.drawBirdDepth(ctx, { away: c.view === 'away', flap: c.flap, carrying: c.carrying, blink: c.blink, squeeze: c.squeeze, t });
+    else CR.drawBirdDepth(ctx, { away: c.view === 'away', flap: c.flap, carrying: c.carrying, blink: c.blink, squeeze: c.squeeze, bank: c.bank, brake: c.brake, t });
     ctx.restore();
   }
   function frame(now) {
     requestAnimationFrame(frame);
     tick(now);
     if (mode === 'waiting' && hover && hoverSince && now - hoverSince > LOOK_MS) lookAtIt();
-    const still = (c.pose === 'rest' || c.pose === 'wait' || c.pose === 'doze') && tweens.size === 0 && puffs.length === 0 && feathers.length === 0 && glints.length === 0;
-    if (still && now - lastDraw < (c.pose === 'doze' ? 100 : 50)) return; // 20 fps at rest, 10 asleep
-    const dt = Math.min(0.05, (now - lastDraw) / 1000) || 0.016; lastDraw = now;
+    const still = (c.pose === 'rest' || c.pose === 'wait' || c.pose === 'doze') && CR.energy(c.rig) < 14 && tweens.size === 0 && puffs.length === 0 && feathers.length === 0 && glints.length === 0;
+    if (still && now - lastDraw < (c.pose === 'doze' ? 80 : 40)) return; // only his breathing is left: 25 frames a second is plenty, 12 asleep
+    const dt = Math.min(0.1, (now - lastDraw) / 1000) || 0.016; lastDraw = now;
     const t = (now - tStart) / 1000; const l = L();
     c.nod = Math.max(0, c.nod - dt * 5);
-    c.rig = CR.ease(c.rig, c.pose, (now - c.poseAt) / 1000, t, dt, { flap: c.flap, nod: c.nod });
+    c.rig = CR.ease(c.rig, c.pose, (now - c.poseAt) / 1000, t, dt, { flap: c.flap, nod: c.nod, look: c.lookDir });
     // look at the cursor when he's got nothing better to do; while he waits he keeps his eyes to himself
     if (mode === 'idle' || mode === 'present') { const b = bodyCenter(); const target = mouse.x < 0 ? 0 : Math.max(-1, Math.min(1, (mouse.x - b.x) / 240)) * c.facing; c.lookDir += (target - c.lookDir) * 0.15; }
     ctx.clearRect(0, 0, l.W, l.H);
@@ -516,7 +554,7 @@
     resize();
     try {
       const s = await bridge.getState();
-      indexReady = !!s.ready; docCount = s.count || 0; presentTimeoutSec = s.presentTimeoutSec || 14; tripPace = s.tripPace || 'brisk'; eyelineFrac = s.eyelineFrac || 0.22; holdMs = (s.holdMin || 10) * 60000; firstRun = !!s.firstRun;
+      indexReady = !!s.ready; docCount = s.count || 0; presentTimeoutSec = s.presentTimeoutSec || 14; pace = s.pace || 'moderate'; eyelineFrac = s.eyelineFrac || 0.22; holdMs = (s.holdMin || 10) * 60000; firstRun = !!s.firstRun;
     } catch (e) { /* mock bridges may not implement everything */ }
     snapToPerch();
     if (!indexReady) { setPose('read'); showStatus('Reading your folders…', 0); }
@@ -525,5 +563,5 @@
   })();
 
   // expose a little for the demo page
-  window.__gofer = { runTrip, undo, state: () => mode, play: (n) => { if (mode !== 'idle' || !CR.PHASES[n]) return; stir(); setPose(n, 'rest'); if (!CR.PHASES[n].once) { clearTimeout(poseTimer); poseTimer = setTimeout(() => { if (c.pose === n) setPose('rest'); }, 6000); } }, pose: () => c.pose, setHoldMs: (ms) => { holdMs = ms; } };
+  window.__gofer = { runTrip, undo, state: () => mode, play: (n) => { if (mode !== 'idle' || !CR.PHASES[n]) return; stir(); setPose(n); if (!CR.PHASES[n].once || n === 'getup' || n === 'oops') { clearTimeout(poseTimer); poseTimer = setTimeout(() => { if (mode === 'idle' && c.pose === n) lieDown(); }, CR.PHASES[n].once || 6000); } }, pose: () => c.pose, where: () => [c.x, c.y, c.scale, c.view, c.visible, c.pose], setHoldMs: (ms) => { holdMs = ms; } };
 })();

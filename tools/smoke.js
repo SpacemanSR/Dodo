@@ -53,6 +53,8 @@ child.on('exit', (code) => {
     ['rule 1: the nest shows eggs, not names, until you look', saw(/nest: eggs [1-3] names hidden true/) && saw(/nest: names shown on look true/)],
     ['rule 2: "No thanks" sends him back to rest, not off again', saw(/said no: back to rest true/)],
     ['undo brings the last file back, unmarked, with his learning restored', saw(/undo: brought back true was marked true mark gone true learning restored true/)],
+    ['listen key: he holds a request until told to go', saw(/listen key: held the request true left when told true brought market_budget\.xlsx/)],
+    ['back at rest he lies on his belly', saw(/at rest he lies down (rest|peer|preen|ruffle)/)],
     ['the count keeps "never looked at" apart from "no"', (() => { const m = log.match(/"uninvited":\{"seen":(\d+),"kept":(\d+),"unseen":(\d+)/); return !!m && +m[1] === 1 && +m[2] === 0 && +m[3] >= 1; })()]
   ];
   console.log('\n--- checks ---');

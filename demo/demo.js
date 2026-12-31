@@ -28,14 +28,15 @@
     $('docbody').querySelector('p.dim').textContent = d.dir;
   }
   $('btnSwitch').addEventListener('click', () => show((cur + 1) % docs.length, true));
-  $('btnAsk').addEventListener('click', () => g.emit('ask', {}));
+  $('btnAsk').addEventListener('click', () => g.emit('listen', {}));
+  document.addEventListener('keydown', (e) => { if (e.ctrlKey && e.altKey && e.key.toLowerCase() === 'b') { e.preventDefault(); g.emit('listen', {}); } });
   g.on('open-doc', openFile);
   g.on('tally', (t) => { $('tally').textContent = t.seen || t.unseen ? 'On his own: kept ' + t.kept + ' of ' + t.seen + ' you looked at' + (t.unseen ? ', ' + t.unseen + ' never looked at' : '') : 'On his own: nothing yet'; });
   $('btnLive').addEventListener('click', () => { const on = !S.live; g.setLive(on); $('btnLive').setAttribute('aria-pressed', on); if (on) { clearTimeout(autoTimer); setTimeout(() => g.noticed(), 1500); } });
   // every phase, on demand
   const box = $('phases'), P = window.Creature.PHASES;
   const flight = document.createElement('button'); flight.type = 'button'; flight.textContent = 'The whole flight'; flight.addEventListener('click', () => { if (window.__gofer.state() === 'idle') window.__gofer.runTrip('task', 'lantern palette', []); }); box.appendChild(flight);
-  for (const n of Object.keys(P)) { if (['fly', 'crouch', 'land', 'wait', 'offer', 'rest'].includes(n)) continue; const b = document.createElement('button'); b.type = 'button'; b.textContent = P[n].label; b.addEventListener('click', () => window.__gofer.play(n)); box.appendChild(b); }
+  for (const n of Object.keys(P)) { if (['fly', 'crouch', 'leap', 'flare', 'land', 'wait', 'offer', 'rest'].includes(n)) continue; const b = document.createElement('button'); b.type = 'button'; b.textContent = P[n].label; b.addEventListener('click', () => window.__gofer.play(n)); box.appendChild(b); }
   $('btnPhases').addEventListener('click', () => { box.hidden = !box.hidden; $('btnPhases').setAttribute('aria-expanded', !box.hidden); });
   show(0, true);
 })();

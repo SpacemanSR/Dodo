@@ -19,6 +19,12 @@ Before you start: quit Dodo, set the environment variable `GOFER_DEBUG=1`, start
 - [ ] Type a few sentences in Word, wait 20 seconds, then click Dodo and ask for something related. The card's reason may say "Close to what you're working on".
 - [ ] Click into a password box (e.g. a website login) and wait 20 seconds. Dodo never sets out because of it, and nothing from it appears in `proposals.jsonl`.
 
+## Listening
+- [ ] Ctrl+Alt+B: he gets up and the box opens with the cursor in it.
+- [ ] Type a request, then click into another app and keep working. The box stays, says he's holding it, and your typing goes to your app.
+- [ ] Ctrl+Alt+B again: he leaves with that request. Repeat with Enter and with the Go button.
+- [ ] Ctrl+Alt+B, then click away without typing: the box closes and he lies back down.
+
 ## Going on his own
 - [ ] Work in one document for a minute with "Go looking on his own" ticked. Either he goes and brings something related, or the log says `auto: stayed put (best … < bar …)`. Both are correct; a wrong pick is fine but note it.
 - [ ] When he comes back he stands on his perch with the file. No card opens by itself. Nothing in the app you're using loses focus.

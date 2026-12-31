@@ -49,6 +49,12 @@ body { font-family: var(--font); color: var(--ink); -webkit-user-select: none; u
   border-radius: 8px; padding: 7px 10px; font: 14px var(--font); outline: none;
 }
 .bubble input:focus { border-color: var(--accent); }
+.ask-row { display: flex; gap: 7px; }
+#ask .bubble-body { max-width: none; width: 316px; }
+.bubble #askInput { flex: 1; min-width: 0; width: auto; }
+#askGo { flex: none; font: 600 13px var(--font); color: var(--accent-ink); background: var(--accent); border: 0; border-radius: 8px; padding: 0 14px; cursor: pointer; opacity: 0.45; transition: opacity 160ms ease; }
+#ask.has #askGo { opacity: 1; }
+#ask .holding { display: none; color: var(--accent); } #ask.held .holding { display: inline; } #ask.held .typing { display: none; }
 .bubble .hint { color: var(--ink-dim); font-size: 11px; margin-top: 6px; }
 
 .pill {

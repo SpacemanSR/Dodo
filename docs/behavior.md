@@ -19,12 +19,13 @@ This part is our reading, not something either source says. The mistake wasn't h
 
 He may go looking on his own. He may not show you anything on his own.
 
+- **You're about to send him:** press Ctrl+Alt+B or click him, and he gets up and listens. He holds what you type for as long as you like and leaves only on your word: Enter, Go, or the key again.
 - **You sent him:** he takes the room he needs. He flies into the screen, comes back out toward you, lands, and opens the card.
 - **His idea:** he slips away right at his perch, never comes closer than his own size, and stands there with the file. No card, no words, no sound, no countdown.
 - **Looking** means resting the pointer on him for about a third of a second, or clicking him. Brushing past doesn't count.
 - **You never look:** after 10 minutes he puts it away. That is recorded as *unseen*. It isn't a no, and he learns nothing from it.
 - **In a live session,** lesser finds go into the nest under his perch. Each egg is one find. You see a count; the names open when you look.
-- **While he waits he only breathes.** Fidgets happen about once a minute, only at rest. After five quiet minutes he dozes.
+- **While he waits he only breathes.** With nothing to do he lies on his belly; a small fidget about once a minute, and after five quiet minutes he dozes.
 
 ## Rule 2: a no changes what he brings next
 
@@ -69,15 +70,16 @@ He raises his own bar to aim for at least 60%. If the number stays low, better a
 
 ## His phases
 
-Drawn and animated in `src/renderer/creature.js` (`PHASES`). Each phase sets targets for the same few joints and he eases between them.
+Drawn and animated in `src/renderer/creature.js` (`PHASES`). Each phase sets targets for the same few joints, and a spring on each joint carries him there: the head leads, the body follows, the tail arrives last. He winds up before he moves, squashes and stretches without changing size, and flies one unbroken curve. New phases should follow the same rules.
 
 | Phase | When |
 |---|---|
-| Resting, looking around, preening, ruffling, dozing | Nothing to do |
-| Listening | The task box is open; he nods as you type |
-| Taking off, flying into the screen | He's been sent, or had an idea |
+| Resting on his belly, looking around, preening, ruffling, dozing | Nothing to do |
+| Getting up, listening | You called him; he nods as you type |
+| Ready | He has your request and is waiting for your word |
+| Winding up, taking off, flying into the screen | He's been sent, or had an idea |
 | A speck circling far away | You sent him and the search is taking a while |
-| Flying back out toward you, landing | The search is done |
+| Flying back out toward you, coming in, landing, settling down | The search is done |
 | Waiting | Rule 1 |
 | Offering the file | The card is open |
 | Happy / turned down / nothing found | Your answer, or his |

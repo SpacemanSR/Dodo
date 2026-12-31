@@ -19,7 +19,8 @@ function defaults() {
     presentTimeoutSec: 14,      // how long the card waits before it counts as a soft no
     eyelineFrac: 0.22,          // where on the right edge he sits (fraction of screen height)
     displayId: null,            // which screen he lives on (null = primary)
-    tripPace: 'brisk',          // 'brisk' (about 2.5 s round trip) or 'stroll' (about 4.5 s)
+    listenKey: 'CommandOrControl+Alt+B', // gets him up to listen; press again to send him with what you typed
+    pace: 'moderate',           // round trip, not counting the search: 'quick' (about 2 s), 'moderate' (about 4 s) or 'gliding' (about 6 s)
     maxEmbedChunks: 60000,      // cap on passages indexed by meaning (newest files first)
     firstRun: true
   };

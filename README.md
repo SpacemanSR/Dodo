@@ -8,7 +8,8 @@ He used to be called Skitter. How he behaves, and why, is in **[docs/behavior.md
 
 | Do this | He does this |
 |---|---|
-| Click him, type, press Enter | Flies into the screen, comes back out with a file and lands (about 2.5 s plus the search) |
+| Click him, or press Ctrl+Alt+B | Gets up off his belly and listens. He stays put while you type, and holds your request even if you click back into your work |
+| Press Enter or Go, or Ctrl+Alt+B again | Flies into the screen, comes back out with a file and lands (about 4 s plus the search; quicker or slower under Pace in his menu) |
 | Click the card | Opens the file |
 | Right-click the card | Shows it in Explorer |
 | "Not this one" on the card | Goes back for the next best |

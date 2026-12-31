@@ -83,7 +83,7 @@ body { background: linear-gradient(160deg, var(--wall-a), var(--wall-b) 55%, var
   </div>
   <div class="phases" id="phases" hidden></div>
   <div class="controls">
-    <button id="btnAsk" type="button">Send him for something</button>
+    <button id="btnAsk" type="button">Make him listen</button>
     <button id="btnSwitch" type="button">Switch document</button>
     <button id="btnLive" type="button" aria-pressed="false">Live session</button>
     <button id="btnPhases" type="button" aria-expanded="false" aria-controls="phases">See every animation</button>
@@ -99,8 +99,8 @@ body { background: linear-gradient(160deg, var(--wall-a), var(--wall-b) 55%, var
 
 <div id="ask" class="bubble hidden">
   <div class="bubble-body">
-    <input id="askInput" type="text" placeholder="What should I fetch?" autocomplete="off" spellcheck="false">
-    <div class="hint">Enter to send · Esc to cancel</div>
+    <div class="ask-row"><input id="askInput" type="text" placeholder="What should I fetch?" autocomplete="off" spellcheck="false"><button id="askGo" type="button">Go</button></div>
+    <div class="hint"><span class="typing">He stays put until you press Enter or Go · Esc to cancel</span><span class="holding">Holding this until you say go</span></div>
   </div>
 </div>
 

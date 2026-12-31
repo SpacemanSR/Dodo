@@ -4,6 +4,7 @@
 #   Round 3: with the card still up, click him -> the task box opens again; fetch; "Not this one" -> retry
 #   Round 4: a PDF with a preview: hover the picture (card opens wide), glide down, click "click to open"
 #   Round 3b: "Go back to..." -> the file before it returns (undo)
+#   Round 6 (runs before 5): Ctrl+Alt+B -> he listens; type, switch to another app -> he holds it; the key again -> he goes
 #   Round 5: live session: Ctrl+Alt+L, open documents in Notepad, he searches on his own and waits to be looked at;
 #            nest click; Ctrl+Alt+L ends it
 # Usage: powershell -File tools/click-test.ps1 -Exe <Dodo.exe | electron.exe> [-AppArg .]
@@ -72,13 +73,14 @@ try {
         Write-Host "click Not this one at $($k[0] + $k[2] - 50),$($k[1] + $k[3] - 24)"
         [M]::Click($wa.X + $k[0] + $k[2] - 50, $wa.Y + $k[1] + $k[3] - 24)
         Check "'Not this one' sends him for another" (WaitFor 'retry' { (Lines | Select-String '\[mode\] trip').Count -gt $before } 4)
-        WaitFor 'card' { (Mode) -eq 'present' } 20 | Out-Null
+        # Undo: either the next file's card offers "Go back to...", or he found nothing better and offers to bring the last
+        # one back. Both are a wide, short zone with the button at its right end.
+        WaitFor 'an offer to go back' { Zones | Where-Object { $_[2] -gt 200 -and $_[3] -lt 50 } } 20 | Out-Null
         Start-Sleep 1
-        # Undo: the wide, short zone is the "Go back to..." button
         $zz = Zones; $u = $zz | Where-Object { $_[2] -gt 200 -and $_[3] -lt 50 } | Select-Object -First 1
         if ($u) {
-          Write-Host "click Go back at $($u[0] + 60),$($u[1] + [int]($u[3] / 2))"
-          [M]::Click($wa.X + $u[0] + 60, $wa.Y + $u[1] + [int]($u[3] / 2))
+          Write-Host "click Go back at $($u[0] + $u[2] - 40),$($u[1] + [int]($u[3] / 2))"
+          [M]::Click($wa.X + $u[0] + $u[2] - 40, $wa.Y + $u[1] + [int]($u[3] / 2))
           Check 'round 3b: "Go back to" returns the last file' (WaitFor 'undo' { Lines | Select-String 'undo .* \(verdict withdrawn' } 6)
           WaitFor 'card' { (Mode) -eq 'present' } 20 | Out-Null
           Start-Sleep 1
@@ -103,6 +105,24 @@ try {
         }
       }
     }
+  }
+  # Round 6: the listen key. He gets up; what you type is held while you work elsewhere; the key again sends him.
+  WaitFor 'idle' { (Mode) -eq 'idle' } 25 | Out-Null
+  Get-Process OpenWith -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+  Start-Sleep 1
+  [System.Windows.Forms.SendKeys]::SendWait('^%b')
+  $ok = WaitFor 'listening' { (Mode) -eq 'ask' } 4
+  Check 'round 6: Ctrl+Alt+B gets him up to listen' $ok
+  if ($ok) {
+    Start-Sleep 1
+    [System.Windows.Forms.SendKeys]::SendWait('budget')
+    Start-Sleep -Milliseconds 500
+    Start-Process notepad.exe; Start-Sleep 5   # go and work somewhere else
+    Check 'round 6: he holds the request while I work elsewhere' ((Mode) -eq 'ask')
+    $n = (Lines | Select-String 'fetch task').Count
+    [System.Windows.Forms.SendKeys]::SendWait('^%b')
+    Check 'round 6: the key again sends him with it' (WaitFor 'fetch' { (Lines | Select-String 'fetch task "budget"').Count -gt 0 -and (Lines | Select-String 'fetch task').Count -gt $n } 6)
+    WaitFor 'card' { (Mode) -eq 'present' } 20 | Out-Null; Start-Sleep 1
   }
   # Round 5: live session. Ctrl+Alt+L starts it; he follows the documents opened in Notepad and searches on his
   # own. Whether a given fixture earns a trip or a shelf spot depends on the ranker, so those are reported, and

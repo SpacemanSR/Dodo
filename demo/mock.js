@@ -47,7 +47,7 @@
     setInteractive(on) { document.getElementById('stage').classList.toggle('live', !!on); },
     focus() {}, mode() {}, saveUi() {}, past() {},
     menu() { toast('On Windows this opens his menu: folders, live session, bring back the last one, erase his notes, how often you keep what he brings.', 4200); },
-    getState: async () => ({ ready: true, count: docs.length, presentTimeoutSec: 14, eyelineFrac: 0.2, firstRun: true, tripPace: 'brisk' }),
+    getState: async () => ({ ready: true, count: docs.length, presentTimeoutSec: 14, eyelineFrac: 0.2, firstRun: true, pace: 'moderate' }),
     on(ch, fn) { (listeners[ch] = listeners[ch] || []).push(fn); return () => { listeners[ch] = (listeners[ch] || []).filter((f) => f !== fn); }; },
     emit(ch, data) { (listeners[ch] || []).forEach((fn) => fn(data)); },
     async fetch(req) {

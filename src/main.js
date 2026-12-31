@@ -136,14 +136,13 @@ function buildMenu() {
   return Menu.buildFromTemplate([
     { label: live.on ? 'End live session (' + liveSummary() + ')' : 'Start live session', accelerator: 'CommandOrControl+Alt+L', click: () => setLive(!live.on) },
     { type: 'separator' },
-    { label: 'Fetch something…', click: () => send('ask', {}) },
+    { label: 'Fetch something…', accelerator: listenKeyOk ? settings.get('listenKey') : undefined, registerAccelerator: false, click: () => send('ask', {}) },
     { label: lastFind ? 'Bring back ' + lastFind : 'Bring back the last one', enabled: !!lastFind, click: () => send('undo', {}) },
     { type: 'separator' },
     { label: 'Go looking on his own', type: 'checkbox', checked: !!settings.get('autoMode'), click: (i) => settings.set('autoMode', i.checked) },
     { label: 'Search by meaning', type: 'checkbox', checked: !!settings.get('semantic'), click: (i) => { settings.set('semantic', i.checked); engine.call('setSemantic', { on: i.checked }).catch(() => {}); } },
     { label: 'Pace', submenu: [
-      { label: 'Brisk (~2.5 s flights)', type: 'radio', checked: settings.get('tripPace') !== 'stroll', click: () => { settings.set('tripPace', 'brisk'); pushSettings(); } },
-      { label: 'Gliding (~4.5 s flights)', type: 'radio', checked: settings.get('tripPace') === 'stroll', click: () => { settings.set('tripPace', 'stroll'); pushSettings(); } }] },
+      ...[['quick', 'Quick (about 2 s)'], ['moderate', 'Moderate (about 4 s)'], ['gliding', 'Gliding (about 6 s)']].map(([id, label]) => ({ label, type: 'radio', checked: settings.get('pace') === id, click: () => { settings.set('pace', id); pushSettings(); } }))] },
     ...(multi ? [{ label: 'Move Dodo to the screen with the mouse', click: moveToCursorDisplay }] : []),
     { type: 'separator' },
     { label: (s.scanning ? 'Reading folders… ' : '') + (s.count || 0).toLocaleString() + ' files indexed', enabled: false },
@@ -209,7 +208,7 @@ async function chooseFolders() {
   settings.set('roots', res.filePaths);
   engine.call('setRoots', { roots: res.filePaths }).catch(() => {});
 }
-function pushSettings() { send('settings', { holdMin: settings.get('holdMin'), presentTimeoutSec: settings.get('presentTimeoutSec'), eyelineFrac: settings.get('eyelineFrac'), tripPace: settings.get('tripPace') }); }
+function pushSettings() { send('settings', { holdMin: settings.get('holdMin'), presentTimeoutSec: settings.get('presentTimeoutSec'), eyelineFrac: settings.get('eyelineFrac'), pace: settings.get('pace') }); }
 
 // ---------- context → engine ----------
 async function onForeground(fg) {
@@ -312,6 +311,7 @@ async function liveCheck() {
   finally { live.busy = false; }
 }
 /* Undo: hand back an earlier find and strike out what you said about it. */
+let listenKeyOk = false;
 let lastFind = null; // its name, for the menu
 ipcMain.on('gofer:past', (_e, name) => { lastFind = name; });
 ipcMain.handle('gofer:recall', async (_e, id) => {
@@ -414,7 +414,7 @@ ipcMain.on('gofer:menu', async () => {
 });
 ipcMain.on('gofer:ui', (_e, ui) => { if (ui && typeof ui.eyelineFrac === 'number') settings.set('eyelineFrac', ui.eyelineFrac); });
 ipcMain.handle('gofer:state', () => ({ ready: engineStats.ready, count: engineStats.count, holdMin: settings.get('holdMin'), presentTimeoutSec: settings.get('presentTimeoutSec'), eyelineFrac: settings.get('eyelineFrac'),
-  tripPace: settings.get('tripPace'), firstRun: !!settings.get('firstRun'), autoMode: !!settings.get('autoMode') }));
+  pace: settings.get('pace'), firstRun: !!settings.get('firstRun'), autoMode: !!settings.get('autoMode') }));
 
 ipcMain.handle('gofer:fetch', async (_e, req) => {
   const mode = (req && req.mode) || 'task';
@@ -482,9 +482,9 @@ async function smokeTest() {
   const t0 = Date.now();
   const q = process.env.GOFER_SMOKE_QUERY || 'how much will the event cost to put on';
   js('window.__gofer.runTrip(\'task\', ' + JSON.stringify(q) + ', [], false)');
-  const plan = process.env.GOFER_SMOKE_PLAN ? JSON.parse(process.env.GOFER_SMOKE_PLAN) : [190, 330, 480, 620, 1250, 1450, 1650, 1900, 2100];
+  const plan = process.env.GOFER_SMOKE_PLAN ? JSON.parse(process.env.GOFER_SMOKE_PLAN) : [300, 600, 1000, 1500, 2400, 2800, 3200, 3600, 3900];
   for (let i = 0; i < plan.length; i++) { await sleep(Math.max(0, plan[i] - (Date.now() - t0))); await shot(String(i + 1).padStart(2, '0') + '-t' + plan[i]); }
-  for (let i = 0; i < 40 && rendererMode !== 'present'; i++) await sleep(100);
+  for (let i = 0; i < 80 && rendererMode !== 'present'; i++) await sleep(100);
   log.debug('[smoke] presenting after', Date.now() - t0, 'ms; mode', rendererMode);
   await shot('07-presenting');
   await sleep(1500); await shot('08-preview');
@@ -502,7 +502,7 @@ async function smokeTest() {
     if (!res.found) return null; skip.push(res.proposal.path); rememberProposal(res.proposal); return res;
   };
   let res = await uninvited(); pendingAuto = { res, at: Date.now() }; point(300, 500); send('auto-trip', { live: true });
-  await sleep(420); await shot('10-slips-out');
+  await sleep(900); await shot('10-slips-out');
   const landed = await until('waiting'); await sleep(2500);
   log.debug('[smoke] uninvited: landed', landed, 'quiet', await cardHidden(), 'mode', rendererMode); await shot('11-waiting');
   { const [x, y] = him(); point(x, y); await sleep(120); point(300, 500); await sleep(700); }
@@ -523,6 +523,14 @@ async function smokeTest() {
   await press('cardUndo'); await sleep(300); await shot('17-double-take'); await sleep(900); await until('present', 60); await sleep(700); const third = await nameOf(); await shot('18-back-again');
   log.debug('[smoke] undo: brought back', first !== second && third === first, 'was marked', marked, 'mark gone', await noVerdict(first), 'learning restored', JSON.stringify((await engine.call('stats')).ranker) === JSON.stringify(w0), first, second, third);
   await js("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))"); await until('idle', 30); await sleep(1500);
+  // ---- listening: he holds the request until told to go ----
+  send('listen', {}); await until('ask', 20); await sleep(900); await shot('19-listening');
+  await js("(() => { const i = document.getElementById('askInput'); i.value = 'market budget'; i.dispatchEvent(new Event('input', { bubbles: true })); i.blur(); })()"); await sleep(3000); await shot('20-holding');
+  const holding = rendererMode === 'ask' && await js("window.__gofer.pose() === 'ready' && document.getElementById('ask').classList.contains('held') && !document.getElementById('ask').classList.contains('hidden')");
+  send('listen', {}); await sleep(900); const off = rendererMode === 'trip'; await until('present', 80); await sleep(600);
+  log.debug('[smoke] listen key: held the request', holding, 'left when told', off, 'brought', await nameOf());
+  await js("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))"); await until('idle', 30); await sleep(2600); await shot('21-back-on-his-belly');
+  log.debug('[smoke] at rest he lies down', await js("window.__gofer.pose()"));
   // ---- the nest ----
   skip.length = 0; setLive(true);
   for (let i = 0; i < 3; i++) { const r = await uninvited(); if (r) toNest(r.proposal); } pushShelf(); await sleep(900); await shot('14-nest');
@@ -608,6 +616,8 @@ app.whenReady().then(async () => {
     setInterval(autoCheck, 4000);
     setInterval(() => { if (live.on) liveCheck(); }, 1500);
     if (process.env.GOFER_LIVE) setTimeout(() => setLive(true), 1500);
+    // B for bird: he gets up and listens; press it again to send him off with what you typed
+    try { listenKeyOk = globalShortcut.register(settings.get('listenKey'), () => send('listen', {})); if (!listenKeyOk) log.debug('listen key is taken by another app:', settings.get('listenKey')); } catch (e) { log.debug('listen key unavailable', e.message); }
     try { globalShortcut.register('CommandOrControl+Alt+L', () => setLive(!live.on)); } catch (e) { log.debug('live shortcut unavailable', e.message); }
     setupUpdates();
     setInterval(() => engine.call('rescan', {}).catch(() => {}), 6 * 3600 * 1000); // safety net behind the folder watcher

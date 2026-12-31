@@ -47,7 +47,6 @@
     ctx.restore();
   }
 
-  const WING = [[4, 3], [1, -7, -9, -7.5], [-19, -8, -23, -2], [-24, 3, -18, 4], [-15, 8, -10, 6.5], [-3, 9, 4, 3]];
   /* a shape in one colour with a white tip */
   function tipped(ctx, pts, fill, tx, ty, r) {
     path(ctx, pts, true); ctx.fillStyle = fill; ctx.fill();
@@ -55,7 +54,7 @@
     path(ctx, pts, true); ctx.strokeStyle = C.line; ctx.lineWidth = 2; ctx.lineJoin = 'round'; ctx.stroke();
   }
   /* One wing, hinged at the shoulder: comically small, which is the joke. lift: -1 (down) … 1 (up); null = folded. */
-  function wing(ctx, x, y, lift, far) {
+  function wing(ctx, x, y, lift, far, bend) {
     ctx.save(); ctx.translate(x, y);
     const main = far ? C.redDark : C.red, dark = far ? '#8E2015' : C.redDark;
     if (lift == null) {
@@ -63,7 +62,8 @@
       ctx.strokeStyle = dark; ctx.lineWidth = 1.6; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(-7, 3); ctx.quadraticCurveTo(-3, 4, 1, 2); ctx.stroke();
     } else {
       ctx.rotate(lift * 0.95 + 0.1);
-      tipped(ctx, WING, main, -23, -1, 8.5);
+      const b = (bend || 0) * 7; // the tip trails behind the stroke
+      tipped(ctx, [[4, 3], [1, -7 + b * 0.1, -9, -7.5 + b * 0.35], [-19, -8 + b * 0.8, -23, -2 + b], [-24, 3 + b, -18, 4 + b * 0.8], [-15, 8 + b * 0.5, -10, 6.5 + b * 0.35], [-3, 9, 4, 3]], main, -23, -1 + b, 8.5);
       ctx.strokeStyle = dark; ctx.lineWidth = 1.5; ctx.lineCap = 'round';
       ctx.beginPath(); ctx.moveTo(-12, 0); ctx.lineTo(-6, -1); ctx.moveTo(-10, 3.4); ctx.lineTo(-4, 2.4); ctx.stroke();
     }
@@ -98,63 +98,91 @@
   }
 
   // ---------- how he moves ----------
-  /* Every phase is a set of targets for the same few joints; the host eases him from one to the next, so nothing snaps.
-       drop  body settled onto the legs      hop   feet off the perch        lean  whole body, + = forward
-       hx,hy head and neck                   tilt  head, + = beak down       tail  + = up
-       spread/lift  wings out, and up/down   lid   0 open … 1 shut           look/gaze  pupils
-       beak  open                            shake side to side              smile, brow, air (legs trail), zzz, ask, book
-     pt = seconds in this phase, t = running clock, x = { flap, nod }. Two rules from docs/behavior.md live here:
+  /* Every phase is a set of targets for the same few joints. Between him and the target sits a spring on each joint,
+     and that is where the life comes from: the head is quick and leads, the body follows, the tail is loose and arrives
+     last with some overshoot. Winding up, squashing, stretching and settling are in the phases themselves.
+       flat  lying on his belly              drop  body settled onto the legs   hop   feet off the perch
+       lean  whole body, + = forward         hx,hy head and neck                tilt  head, + = beak down
+       tail  + = up    spread/lift/bend  wings out, up/down, tip trailing       puff  chest full of air
+       lid   0 open … 1 shut                 look/gaze  pupils                  beak  open
+       shake side to side                    smile, brow, air (legs trail), zzz, ask, book
+     pt = seconds in this phase, t = running clock, x = { flap, nod, look }. Two rules from docs/behavior.md live here:
      `wait` only breathes, and anything that moves a lot is something you asked for or just did. */
-  const REST = { drop: 0, hop: 0, lean: 0, hx: 0, hy: 0, tilt: 0, tail: 0, spread: 0, lift: 0, lid: 0, look: 0, gaze: 0.3, beak: 0, shake: 0, smile: 0, brow: 0, air: 0, zzz: 0, ask: 0, book: 0 };
-  const fade = (pt, d) => Math.max(0, 1 - pt / d);
-  const sin = Math.sin;
+  const REST = { flat: 0, drop: 0, hop: 0, lean: 0, hx: 0, hy: 0, tilt: 0, tail: 0, spread: 0, lift: 0, bend: 0, puff: 0, lid: 0, look: 0, gaze: 0.3, beak: 0, shake: 0, smile: 0, brow: 0, air: 0, zzz: 0, ask: 0, book: 0 };
+  /* [how quick, how damped]: under 1 overshoots */
+  const SPRING = { flat: [11, 0.8], drop: [13, 0.5], hop: [17, 0.62], lean: [11, 0.5], hx: [13, 0.6], hy: [13, 0.55], tilt: [12, 0.52], tail: [8.5, 0.3], spread: [16, 0.78], lift: [30, 0.62], bend: [20, 0.5], puff: [9, 0.8],
+    lid: [24, 1], look: [17, 0.85], gaze: [15, 0.9], beak: [20, 0.6], shake: [70, 0.9], smile: [40, 1], brow: [16, 0.7], air: [24, 1], zzz: [4, 1], ask: [15, 0.5], book: [12, 0.7] };
+  const sin = Math.sin, cos = Math.cos, PI = Math.PI;
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const fade = (pt, d) => { const u = clamp(1 - pt / d, 0, 1); return u * u * (3 - 2 * u); };           // 1 → 0, soft at both ends
+  const rise = (pt, a, b) => { const u = clamp((pt - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); }; // 0 → 1 between a and b
+  /* a wing beat: the push down is quicker than the lift, and he bobs against it */
+  const beatOf = (f) => sin(f + 0.45 * sin(f));
+  const belly = (t, o) => Object.assign({ flat: 1, drop: 7, hx: 1.5, hy: 3.5 + sin(t * 1.6 - 0.7) * 0.9, puff: sin(t * 1.6), tail: -0.1 + sin(t * 0.8) * 0.05, lid: 0.12 }, o);
   const PHASES = {
-    rest:   { label: 'Resting', k: 10, f: (pt, t) => ({ drop: 3.5, hy: sin(t * 1.9) * 0.45, tail: sin(t * 0.9) * 0.04 }) },
-    doze:   { label: 'Dozing', k: 3, f: (pt, t) => ({ drop: 5, hx: -3, hy: 8 + sin(t * 1.1) * 0.9, tilt: 0.34, lid: 1, tail: -0.12, zzz: 1 }) },
-    peer:   { label: 'Looking around', once: 2600, k: 9, f: (pt, t) => { const a = pt < 1.2 ? -1 : 1; return { drop: 2, hx: a * 1.5, hy: -1.5, tilt: a * 0.12, look: a }; } },
-    preen:  { label: 'Preening', once: 2800, k: 9, f: (pt, t) => { const on = pt < 2.2 ? 1 : 0; return { drop: 3.5, hx: -5 * on, hy: 7 * on, tilt: on * (1.0 + sin(pt * 17) * 0.09), lid: 0.7 * on, spread: 0, tail: sin(pt * 6) * 0.05 }; } },
-    ruffle: { label: 'Ruffling his feathers', once: 950, k: 30, f: (pt, t) => { const e = fade(pt, 0.85); return { drop: 2, shake: sin(pt * 44) * 1.9 * e, spread: e > 0.25 ? 0.6 : 0, lift: -0.35 + sin(pt * 40) * 0.2, tail: sin(pt * 38) * 0.2 * e, hy: -1.5 * e, lid: 0.6 * e }; } },
-    perk:   { label: 'Perking up', once: 800, k: 20, f: (pt, t) => { const e = fade(pt, 0.8); return { hy: -4 * e, spread: e > 0.3 ? 1 : 0, lift: 0.75, tail: 0.35 * e }; } },
-    listen: { label: 'Listening', k: 12, f: (pt, t, x) => ({ hx: 3, hy: -1 + (x.nod || 0) * 3, tilt: -0.05 + sin(pt * 1.5) * 0.12 + (x.nod || 0) * 0.14, lean: 0.06, tail: 0.12 + sin(t * 3) * 0.05, look: 0.5 }) },
-    crouch: { label: 'Taking off', k: 34, f: () => ({ drop: 6, hx: 3, hy: 4, lean: 0.14, spread: 1, lift: 0.8, tail: -0.18, gaze: -0.4 }) },
-    fly:    { label: 'Flying', k: 60, f: (pt, t, x) => ({ hx: 2, hy: 2, spread: 1, lift: sin(x.flap || 0), tail: sin((x.flap || 0) * 0.5) * 0.08, air: 1 }) },
-    land:   { label: 'Landing', once: 420, k: 24, f: (pt, t) => { const e = fade(pt, 0.42); return { drop: 6 * e, lean: -0.16 * e, spread: e > 0.2 ? 1 : 0, lift: 0.9 * e + sin(pt * 30) * 0.25, tail: 0.3 * e, hy: 2 * e }; } },
-    wait:   { label: 'Waiting for you to look', k: 8, f: (pt, t) => ({ hy: sin(t * 1.6) * 0.4 }) },
-    offer:  { label: 'Offering the file', k: 18, f: (pt, t) => { const n = fade(pt, 0.7); return { hx: 4, hy: -2 + Math.abs(sin(pt * 9)) * 3 * n, lean: 0.07, tilt: -0.05 + sin(pt * 9) * 0.16 * n, tail: 0.08 + sin(t * 5) * 0.07 }; } },
-    happy:  { label: 'You kept it', once: 1100, k: 40, f: (pt, t) => ({ hop: Math.abs(sin(pt * 8.5)) * 6.5, hy: -1, spread: 1, lift: 0.2 + sin(pt * 17) * 0.65, tail: sin(pt * 17) * 0.22, smile: 1, beak: 0.6 }) },
-    okay:   { label: 'Turned down', once: 1000, k: 20, f: (pt, t) => { if (pt < 0.5) return { drop: 2, hx: 1, hy: 5, tilt: 0.3, lid: 0.5, tail: -0.14 }; const e = fade(pt - 0.5, 0.45); return { drop: 2, shake: sin(pt * 44) * 1.5 * e, tail: sin(pt * 38) * 0.14 * e }; } },
-    shrug:  { label: 'Nothing found', once: 2200, k: 22, f: (pt, t) => { const e = fade(pt, 1.1); return { hx: sin(pt * 11) * 2.6 * e, tilt: sin(pt * 11) * 0.12 * e, hy: -1, spread: pt < 1.5 ? 1 : 0, lift: 0.42, brow: 1, ask: 1 }; } },
-    read:   { label: 'Reading your folders', k: 14, f: (pt, t) => { const u = (pt % 1.5) / 1.5, line = Math.floor(pt / 1.5) % 4; return { drop: 3.5, hx: 1, hy: 3 + line * 0.6, tilt: 0.24 + line * 0.03, look: u < 0.86 ? -1 + (u / 0.86) * 2 : 1 - ((u - 0.86) / 0.14) * 2, gaze: 1.3, book: 1 }; } },
-    lay:    { label: 'Putting a find in the nest', once: 900, k: 26, f: (pt, t) => (pt < 0.5 ? { drop: 6, shake: sin(pt * 42) * 1.1, tail: 0.32, lid: 0.55, hy: 1 } : { drop: 3, tail: sin(pt * 26) * 0.16, hy: -1 }) },
-    drag:   { label: 'Being moved', k: 30, f: (pt, t) => ({ hop: 5 + sin(t * 9) * 1.5, spread: 1, lift: sin(t * 26), hy: -3, gaze: 1.2, beak: 0.5, tail: sin(t * 13) * 0.1 }) },
-    oops:   { label: 'Undo: going back for the last one', once: 420, k: 30, f: (pt) => ({ hx: -4, hy: -3, tilt: -0.3, lean: -0.08, spread: pt < 0.3 ? 0.6 : 0, lift: 0.3, brow: 1, beak: 1, gaze: -0.5 }) }
+    rest:   { label: 'Resting on his belly', f: (pt, t, x) => belly(t, { tilt: (x.look || 0) * 0.07 }) },
+    doze:   { label: 'Dozing', pep: 0.4, f: (pt, t) => belly(t * 0.65, { hx: -3, hy: 10 + sin(t * 1.05 - 0.7) * 1.4, tilt: 0.36, lid: 1, tail: -0.2, zzz: 1 }) },
+    settle: { label: 'Settling down', once: 1150, next: 'rest', f: (pt, t) => { const down = rise(pt, 0.12, 0.6), w = sin(pt * 15) * fade(Math.max(0, pt - 0.35), 0.75); // a look down, a slow sink, then the shuffle of a hen on a nest
+      return { flat: down > 0.6 ? 1 : 0, drop: 7 * down, hx: 1 + down, hy: 5 * sin(PI * clamp(pt / 0.7, 0, 1)) + 3.5 * down, tilt: 0.22 * sin(PI * clamp(pt / 0.7, 0, 1)), shake: pt > 0.35 ? w * 1.7 : 0, tail: 0.12 + w * 0.25, lid: 0.3 * down, spread: pt > 0.3 && pt < 0.75 ? 0.5 : 0, lift: -0.3 + w * 0.15 }; } },
+    getup:  { label: 'Getting up', once: 720, next: 'listen', f: (pt) => (pt < 0.2 ? { flat: 1, drop: 9, hx: 2, hy: 6, lid: 0.3, tail: -0.25, tilt: 0.12, spread: 0.45, lift: 0.5 } // winds up…
+      : { flat: 0, drop: -1.5 * fade(pt - 0.2, 0.4), hop: pt < 0.42 ? 5 : 0, hy: -4 * fade(pt - 0.2, 0.5), puff: 0.8, spread: pt < 0.5 ? 1 : 0, lift: -0.6 + pt, tail: 0.25, beak: 0.3 }) },  // …and up
+    peer:   { label: 'Looking around', once: 3000, next: 'rest', f: (pt, t) => { const a = pt < 0.25 ? 0 : pt < 1.45 ? -1 : 1; return belly(t, { hy: 0.5 + (pt > 1.35 && pt < 1.6 ? 3 : 0), hx: 1 + a * 2, tilt: a * 0.14, look: pt < 0.12 ? 0 : pt < 1.3 ? -1 : 1, lid: 0 }); } }, // eyes first, then the head
+    preen:  { label: 'Preening', once: 3200, next: 'rest', f: (pt, t) => { const on = rise(pt, 0.1, 0.55) * (1 - rise(pt, 2.4, 2.9)); return belly(t, { hx: 1.5 - 6 * on, hy: 3.5 + 4 * on, tilt: on * (1.0 + sin(pt * 13) * 0.08), lid: 0.12 + 0.6 * on, spread: on > 0.5 ? 0.45 : 0, lift: 0.1, tail: sin(pt * 5) * 0.08 }); } },
+    ruffle: { label: 'Ruffling his feathers', once: 1300, next: 'rest', f: (pt, t) => { const wind = pt < 0.25, e = wind ? 0 : fade(pt - 0.25, 0.8); return belly(t, { puff: wind ? 1.6 : 1.6 * e, hy: wind ? 0 : 3, shake: sin(pt * 40) * 1.9 * e, spread: e > 0.2 ? 0.55 : 0, lift: -0.35 + sin(pt * 36) * 0.25, tail: 0.1 + sin(pt * 30) * 0.3 * e, lid: 0.7 * e }); } },
+    perk:   { label: 'Perking up', once: 950, next: 'rest', f: (pt, t) => { const e = fade(pt, 0.9); return belly(t, { drop: 7 - 3 * e, hy: 3.5 - 7 * e, puff: e * 1.3, spread: e > 0.35 ? 0.8 : 0, lift: 0.7, tail: 0.4 * e, lid: 0 }); } },
+    listen: { label: 'Listening', f: (pt, t, x) => ({ hx: 3.5, hy: -1.5 + sin(t * 1.9 - 0.6) * 0.6 + (x.nod || 0) * 4, tilt: -0.08 + sin(pt * 1.3) * 0.13 + (x.nod || 0) * 0.18, lean: 0.07, puff: sin(t * 1.9) * 0.7, tail: 0.14 + sin(t * 2.6) * 0.07, look: 0.5 }) },
+    ready:  { label: 'Ready, waiting for your word', f: (pt, t, x) => ({ drop: 2.4 + sin(t * 2.2) * 0.7, lean: 0.12, hx: 5, hy: 1 + sin(t * 2.2 - 0.6) * 0.7 + (x.nod || 0) * 3, tilt: -0.04 + (x.nod || 0) * 0.14, tail: 0.24 + sin(t * 2.2 - 1.2) * 0.06, puff: 0.5, look: 0.6, spread: 0.0 }) },
+    crouch: { label: 'Winding up', pep: 1.25, f: () => ({ drop: 8, hx: 4, hy: 6, lean: 0.2, spread: 1, lift: 0.95, tail: -0.3, gaze: -0.6, puff: -0.6 }) },
+    leap:   { label: 'Taking off', pep: 1.5, f: (pt, t, x) => ({ drop: -3, hx: 3, hy: -5, lean: -0.12, spread: 1, lift: beatOf(x.flap || 0), tail: -0.25, gaze: -0.6, puff: 1, air: 1 }) },
+    fly:    { label: 'Flying', f: (pt, t, x) => ({ hx: 2, hy: 1 + cos(x.flap || 0) * 1.2, spread: 1, lift: beatOf(x.flap || 0), tail: sin((x.flap || 0) - 1.4) * 0.12, air: 1 }) },
+    flare:  { label: 'Coming in to land', pep: 1.2, f: (pt, t, x) => ({ drop: -3, lean: -0.34, hx: 1, hy: 2, spread: 1, lift: 0.55 + beatOf((x.flap || 0) * 1.4) * 0.35, tail: 0.45, gaze: 1.1, puff: 0.8 }) },
+    land:   { label: 'Landing', once: 620, next: 'settle', pep: 1.35, f: (pt) => (pt < 0.13 ? { drop: 9, lean: 0.12, hx: 2, hy: 5, spread: 1, lift: 0.8, tail: 0.5, lid: 0.5, puff: -0.8 } : { drop: 0, hy: -1, spread: pt < 0.34 ? 0.8 : 0, lift: -0.1, tail: 0.05, puff: 0.5 }) },
+    wait:   { label: 'Waiting for you to look', f: (pt, t) => ({ hy: sin(t * 1.5 - 0.7) * 0.7, puff: sin(t * 1.5) * 0.8 }) },
+    offer:  { label: 'Offering the file', f: (pt, t) => { if (pt < 0.16) return { hx: -2, hy: 1, drop: 2, tilt: 0.1, tail: 0 }; const n = fade(pt - 0.16, 1.0); return { hx: 6, hy: -3 + sin(t * 1.9) * 0.5, lean: 0.11, tilt: -0.08 + sin((pt - 0.16) * 8) * 0.2 * n, tail: 0.18 + sin(t * 4.5) * 0.1, puff: 0.6 }; } },
+    happy:  { label: 'You kept it', once: 1350, next: 'settle', f: (pt) => { if (pt < 0.14) return { drop: 7, hy: 4, spread: 0.8, lift: 0.8, smile: 1, tail: -0.2 }; const a = (pt - 0.14) * 7.4, up = Math.abs(sin(a)), e = 1 - rise(pt, 0.95, 1.3); // wind up, then three bounces
+      return { hop: up * 9 * e, drop: (1 - up) * 5 * e, hy: -2 * up, tilt: sin(a) * 0.12, spread: e > 0.2 ? 1 : 0, lift: sin(a * 2 + 0.6) * 0.9, tail: 0.2 + sin(a * 2 - 1) * 0.3, smile: 1, beak: 0.6, puff: 0.6 }; } },
+    okay:   { label: 'Turned down', once: 1250, next: 'settle', f: (pt) => (pt < 0.62 ? { drop: 2.5, hx: 2, hy: 7, tilt: 0.42, lid: 0.55, tail: -0.25, puff: -0.7, lean: 0.06 } : { drop: 1, hy: -1.5 * fade(pt - 0.62, 0.5), puff: 0.8, tail: 0.1 }) }, // a proper bow
+    shrug:  { label: 'Nothing found', once: 2300, next: 'settle', f: (pt) => { if (pt < 0.15) return { drop: 4, hy: 3, spread: 0.6, lift: -0.4 }; const e = fade(pt - 0.15, 1.3); return { drop: -1, hx: sin(pt * 8.5) * 3.6 * e, tilt: sin(pt * 8.5 - 0.5) * 0.15 * e, hy: -2, spread: pt < 1.6 ? 1 : 0, lift: 0.5, brow: 1, ask: pt < 2 ? 1 : 0, puff: 0.7, tail: -0.1 }; } },
+    read:   { label: 'Reading your folders', f: (pt, t) => { const u = (pt % 1.8) / 1.8, line = Math.floor(pt / 1.8) % 4, sweep = u < 0.82 ? -1 + 2 * rise(u, 0, 0.82) : 1 - 2 * rise(u, 0.82, 1); return belly(t, { hx: 3 + sweep * 0.8, hy: 2.5 + line * 0.7, tilt: 0.24 + line * 0.03 + sweep * 0.03, look: sweep, gaze: 1.3, book: 1, lid: 0.1 }); } },
+    lay:    { label: 'Putting a find in the nest', once: 1250, next: 'rest', f: (pt, t) => (pt < 0.7 ? belly(t, { drop: 5.5, shake: sin(pt * 34) * 1.1 * rise(pt, 0.1, 0.3), tail: 0.4, lid: 0.6, hy: 2, puff: -0.8 }) : belly(t, { hy: 0, puff: 1.2, tail: 0.25 * sin(pt * 16), lid: 0 })) },
+    drag:   { label: 'Being moved', f: (pt, t) => ({ drop: -3, hop: 5 + sin(t * 7) * 1.6, spread: 1, lift: beatOf(t * 19), hy: -4 + cos(t * 7), gaze: 1.3, beak: 0.6, tail: -0.35 + sin(t * 6) * 0.15, brow: 1 }) },
+    oops:   { label: 'Undo: going back for the last one', once: 620, f: (pt) => (pt < 0.14 ? { hx: 4, hy: 3, tilt: 0.12, lid: 1 } : { drop: -1, hx: -5, hy: -5, tilt: -0.34, lean: -0.1, spread: pt < 0.42 ? 0.7 : 0, lift: 0.4, brow: 1, beak: 1, gaze: -0.5, tail: 0.3 }) } // a blink, then the double take
   };
   function target(phase, pt, t, x) { return Object.assign({}, REST, (PHASES[phase] || PHASES.rest).f(pt, t, x || {})); }
-  /* move `rig` toward the phase's targets; dt in seconds. Returns rig (created when missing). */
+  /* Advance `rig` toward the phase's targets by dt seconds. The rig keeps each joint's velocity in rig.v. */
   function ease(rig, phase, pt, t, dt, x) {
-    const to = target(phase, pt, t, x); if (!rig) return to;
-    const a = 1 - Math.exp(-dt * (PHASES[phase] || PHASES.rest).k);
-    for (const k in to) rig[k] += (to[k] - rig[k]) * a;
+    const to = target(phase, pt, t, x); if (!rig) { to.v = {}; for (const k in REST) to.v[k] = 0; return to; }
+    const pep = (PHASES[phase] || PHASES.rest).pep || 1, n = Math.max(1, Math.ceil(dt * 160)), h = dt / n;
+    for (let i = 0; i < n; i++) {
+      // follow-through: the tail and wing tips are dragged by whatever the body and wings just did
+      const pull = { tail: clamp(rig.v.drop * 0.007 - rig.v.hop * 0.006 - rig.v.lean * 0.16 - rig.v.hy * 0.002, -0.5, 0.5), bend: clamp(-rig.v.lift * 0.05, -1.1, 1.1) };
+      for (const k in REST) { const [w0, z] = SPRING[k], w = w0 * pep; rig.v[k] += (w * w * (to[k] + (pull[k] || 0) - rig[k]) - 2 * z * w * rig.v[k]) * h; rig[k] += rig.v[k] * h; }
+    }
     return rig;
   }
+  /* how much is still moving, so the host can draw less often once he's settled */
+  function energy(rig) { let e = 0; if (rig && rig.v) for (const k of ['drop', 'hop', 'hx', 'hy', 'tail', 'tilt', 'lift', 'shake', 'flat']) e += Math.abs(rig.v[k]) * (k === 'tail' || k === 'tilt' || k === 'lift' ? 12 : 1); return e; }
 
   const BEAK = [[14.5, -49], [23, -50.5, 28, -48], [38, -50, 40.5, -41.5], [42, -35, 37.5, -29.5], [35.5, -34.5, 31, -37], [22, -39.5, 14.5, -39]];
   /* p: { facing:+1|-1, rig (from ease) or pose (a phase name, for stills), pt, flap, carrying, blink:0..1, squash, lookDir:-1..1, t } */
   function drawBird(ctx, p) {
     const facing = p.facing || 1, squash = p.squash == null ? 1 : p.squash, t = p.t || 0;
     const r = p.rig || target(p.pose || 'rest', p.pt == null ? 0.18 : p.pt, t, { flap: p.flap });
-    const hx = r.hx, hy = r.hy, out = r.spread > 0.35, air = r.air > 0.5, grow = 0.55 + 0.45 * Math.min(1, r.spread);
+    const hx = r.hx, hy = r.hy, out = r.spread > 0.35, air = r.air > 0.5, flat = clamp(r.flat, 0, 1), grow = 0.55 + 0.45 * Math.min(1, r.spread), v = r.v || {};
+    // squash and stretch, keeping his volume: down as he compresses, long as he springs
+    const sq = squash * (1 - clamp(r.drop, -3, 10) * 0.008 * (1 - flat * 0.4) + clamp((v.hop || 0) * 0.0014 - (v.drop || 0) * 0.0011, -0.13, 0.13));
     const lid = Math.min(1, Math.max(p.blink || 0, r.lid)), look = Math.max(-1, Math.min(1, (p.lookDir || 0) + r.look));
 
     ctx.save();
-    ctx.scale(facing * (2 - squash), squash);
+    ctx.scale(facing * (2 - sq), sq);
     ctx.translate(r.shake, -r.hop);
 
-    if (air) { trailingLeg(ctx, -7, -9, true); trailingLeg(ctx, -2, -7); }
+    if (flat > 0.55) { /* tucked under him; his toes are drawn over the belly below */ }
+    else if (air) { trailingLeg(ctx, -7, -9, true); trailingLeg(ctx, -2, -7); }
     else { foot(ctx, -7, r.hop * 0.4, true); foot(ctx, 3, r.hop * 0.4); }
 
-    ctx.translate(0, r.drop); ctx.translate(0, -8); ctx.rotate(r.lean); ctx.translate(0, 8);
-    if (out) { ctx.save(); ctx.translate(-4, -27); ctx.scale(grow, grow); wing(ctx, 0, 0, r.lift, true); ctx.restore(); }
+    ctx.translate(0, r.drop); ctx.translate(0, -8); ctx.rotate(r.lean); { const b = 1 + r.puff * 0.016; ctx.scale(b * (1 + flat * 0.05), b * (1 - flat * 0.03)); } ctx.translate(0, 8);
+    if (out) { ctx.save(); ctx.translate(-4, -27); ctx.scale(grow, grow); wing(ctx, 0, 0, r.lift, true, r.bend); ctx.restore(); }
     ctx.save(); ctx.translate(-16, -25); ctx.rotate(r.tail); tail(ctx); ctx.restore();
 
     // body and head: one silhouette, so the neck stretches when the head moves
@@ -169,7 +197,8 @@
     path(ctx, body, true); ctx.strokeStyle = C.line; ctx.lineWidth = 2.2; ctx.lineJoin = 'round'; ctx.stroke();
 
     if (r.book > 0.5) book(ctx, 27, -9 - r.drop, p.pt || 0);
-    ctx.save(); ctx.translate(-2, -23); if (out) ctx.scale(grow, grow); wing(ctx, 0, 0, out ? r.lift : null, false); ctx.restore();
+    ctx.save(); ctx.translate(-2, -23); if (out) ctx.scale(grow, grow); wing(ctx, 0, 0, out ? r.lift : null, false, r.bend); ctx.restore();
+    if (flat > 0.55) for (const x of [3, 11]) ellipse(ctx, x, -7.4, 4.4, 2.6, C.yellow, C.line, 1.8);
 
     ctx.save(); headTurn();
     // the file hangs from the beak, behind its tip, and stays upright however he holds his head
@@ -214,12 +243,14 @@
 
   /* Flying straight at you, or straight away: the views for the flight into the screen and back out.
      Origin = between his feet, like the side view, so the views can be swapped mid-turn.
-     p: { away:bool, flap:phase, carrying, blink, squeeze:0..1 (how edge-on he is mid-turn; 1 = full view), t } */
+     p: { away:bool, flap:phase, carrying, blink, squeeze:0..1 (how edge-on he is mid-turn; 1 = full view),
+          bank: roll into the turn, brake:0..1 wings held wide to slow down, t } */
   function drawBirdDepth(ctx, p) {
-    const flap = Math.sin(p.flap || 0), t = p.t || 0;
-    ctx.save(); ctx.scale(p.squeeze == null ? 1 : p.squeeze, 1);
-    ctx.translate(0, -flap * 1.6);                          // each beat lifts him a little
-    const side = (dir) => { ctx.save(); ctx.scale(dir, 1); wing(ctx, -13, -27, flap * 0.95 + 0.12, false); ctx.restore(); };
+    const f = p.flap || 0, brake = p.brake || 0, flap = beatOf(f) * (1 - brake * 0.65) + brake * 0.35, down = Math.cos(f) * (1 - brake * 0.6), bob = Math.sin(f - 0.9);
+    ctx.save(); ctx.translate(0, -26); ctx.rotate(p.bank || 0); ctx.translate(0, 26);
+    ctx.scale((p.squeeze == null ? 1 : p.squeeze) * (1 - bob * 0.025), 1 + bob * 0.03);   // he stretches on the push, gathers on the lift
+    ctx.translate(0, -bob * 2.4);                           // each beat lifts him, a moment after the wings
+    const side = (dir) => { ctx.save(); ctx.scale(dir, 1); ctx.translate(-13, -27); ctx.scale(1 + brake * 0.12, 1 + brake * 0.12); wing(ctx, 0, 0, flap * 0.95 + 0.12, false, -down * 0.75); ctx.restore(); };
     // feet, dangling toward you or trailing away
     const toes = (x) => { const d = () => { ctx.beginPath(); ctx.moveTo(x, -9); ctx.lineTo(x, -3); ctx.moveTo(x - 3.5, -1.8); ctx.lineTo(x, -3.4); ctx.lineTo(x + 3.5, -1.8); };
       ctx.lineCap = 'round'; ctx.lineJoin = 'round'; d(); ctx.strokeStyle = C.line; ctx.lineWidth = 6; ctx.stroke(); d(); ctx.strokeStyle = p.away ? C.yellowDark : C.yellow; ctx.lineWidth = 3; ctx.stroke(); };
@@ -232,7 +263,8 @@
     if (!p.away) ellipse(ctx, 0, -17, 10.5, 12, C.blueLight, null);
     ctx.restore();
     path(ctx, body, true); ctx.strokeStyle = C.line; ctx.lineWidth = 2.2; ctx.stroke();
-    // head
+    // head, a beat behind the body
+    ctx.translate(-(p.bank || 0) * 5, Math.sin(f - 1.8) * 1.1);
     ellipse(ctx, 0, -44, 11.5, 11.5, C.blue, C.line, 2.2);
     if (p.away) { ctx.save(); ctx.translate(0, -16); ctx.rotate(Math.sin((p.flap || 0) * 0.5) * 0.07); tailFan(ctx); ctx.restore(); }
     else {
@@ -286,5 +318,5 @@
   }
   function drawPuff(ctx, x, y, r, alpha) { ctx.save(); ctx.globalAlpha = Math.max(0, alpha); ellipse(ctx, x, y, r, r * 0.8, 'rgba(235,240,250,0.9)', null); ctx.restore(); }
 
-  return { PHASES, target, ease, drawBird, drawBirdDepth, drawPerch, drawNest, drawPaper, drawFeather, drawGlint, drawPuff, colors: C };
+  return { PHASES, target, ease, energy, drawBird, drawBirdDepth, drawPerch, drawNest, drawPaper, drawFeather, drawGlint, drawPuff, colors: C };
 });
