@@ -412,14 +412,19 @@
   let mic = null, keyHeld = null, hearSeq = 0;
   const ear = (text) => { el.askEar.textContent = text || ''; el.ask.classList.toggle('ears', !!text); };
   function closeMic(m) { if (m.stream) m.stream.getTracks().forEach((t) => t.stop()); if (m.ctx) m.ctx.close().catch(() => {}); m.stream = m.ctx = null; el.ask.classList.remove('hearing'); el.ask.style.removeProperty('--level'); }
-  function dropMic() { hearSeq++; if (mic) { const m = mic; mic = null; m.done = true; clearTimeout(m.limit); closeMic(m); } if (keyHeld) { clearTimeout(keyHeld.timer); keyHeld.dropped = true; } ear(''); }
+  /* Everything but the microphone is made ready as the key goes down, so the first word isn't lost while it starts up. */
+  let warm = null;
+  function warmUp() { if (!warm) { const ctx = new AudioContext({ sampleRate: 16000 }); warm = { ctx, loaded: ctx.audioWorklet.addModule('mic.js') }; warm.loaded.catch(() => {}); } return warm; }
+  function coolDown() { if (warm) { warm.ctx.close().catch(() => {}); warm = null; } }
+  function dropMic() { hearSeq++; coolDown(); if (mic) { const m = mic; mic = null; m.done = true; clearTimeout(m.limit); closeMic(m); } if (keyHeld) { clearTimeout(keyHeld.timer); keyHeld.dropped = true; } ear(''); }
   async function openMic() {
     if (!can.talk || mic || mode !== 'ask') return;
     const m = mic = { parts: [], n: 0, done: false }; hearSeq++; if (bridge.earsWarm) bridge.earsWarm();
     try {
-      m.stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false });
+      const w = warmUp(); warm = null; m.ctx = w.ctx; const at = performance.now();
+      await Promise.all([w.loaded, navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false }).then((s) => { m.stream = s; m.opened = performance.now(); if (m.done) closeMic(m); })]);
       if (m.done) return closeMic(m);
-      m.ctx = new AudioContext({ sampleRate: 16000 }); await m.ctx.audioWorklet.addModule('mic.js'); if (m.done) return closeMic(m);
+      if (bridge.click) bridge.click({ on: 'mic', openedAfter: Math.round(m.opened - at), lost: Math.round(performance.now() - m.opened) });
       const node = new AudioWorkletNode(m.ctx, 'mic', { numberOfOutputs: 0 });
       node.port.onmessage = (e) => { if (!m.stream) return; m.parts.push(e.data); m.n += e.data.length; let s = 0; for (const v of e.data) s += v * v; const lv = Math.min(1, Math.sqrt(s / e.data.length) * 9); el.ask.style.setProperty('--level', lv.toFixed(2)); if (lv > 0.25) c.nod = Math.max(c.nod, 0.5 * lv); };
       m.ctx.createMediaStreamSource(m.stream).connect(node);
@@ -443,10 +448,12 @@
   function listenDown() {
     if (!can.talk) return listenKey();
     const again = mode === 'ask'; if (!again) listenKey(); // up he gets, at once
+    warmUp();
     const k = keyHeld = { again, talking: false, dropped: false }; k.timer = setTimeout(() => { if (keyHeld === k && !k.dropped && mode === 'ask') { k.talking = true; openMic(); } }, HOLD_MS);
   }
   function listenUp() {
     const k = keyHeld; keyHeld = null; if (!k) return; clearTimeout(k.timer); if (k.dropped) return;
+    if (!k.talking) coolDown();
     if (k.talking) shutMic(); else if (k.again) listenKey();
   }
   bridge.on('listen-down', listenDown); bridge.on('listen-up', listenUp);

@@ -41,7 +41,7 @@ child.on('exit', (code) => {
   const lines = log.split('\n');
   const grab = (re) => lines.filter((l) => re.test(l)).map((l) => l.slice(25));
   console.log('\n--- what happened ---');
-  grab(/engine init|scan done|embedder|context helper|\[ctx\]|fetch task|presenting after|\[smoke\] stats|failed|error/i).slice(0, 40).forEach((l) => console.log('  ' + l));
+  grab(/engine init|scan done|embedder|context helper|\[ctx\]|fetch task|presenting after|\[smoke\] (stats|talk)|openedAfter|failed|error/i).slice(0, 50).forEach((l) => console.log('  ' + l));
   const saw = (re) => re.test(log);
   const net = fs.existsSync(netLog) ? fs.readFileSync(netLog, 'utf8') : null, asked = net == null ? null : [...new Set((net.match(/"url":"[^"]+"/g) || []).map((x) => x.slice(7, -1)))].filter((u) => /^(https?|wss?):/.test(u));
   const strays = asked && asked.filter((u) => !/^https:\/\/(api\.)?github\.com\//.test(u)); if (asked) console.log('  addresses asked for: ' + (asked.join(', ') || 'none'));
