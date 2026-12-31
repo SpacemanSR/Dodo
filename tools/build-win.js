@@ -1,7 +1,6 @@
 'use strict';
 /* Build Dodo for Windows.
      node tools/build-win.js                         installer + portable zip (unsigned unless Azure vars are set)
-     node tools/build-win.js --publish always        …and upload them to the GitHub Release for this version
      node tools/build-win.js --store                 Microsoft Store package (.appx/MSIX; the Store signs it)
    On Windows (the release pipeline) electron-builder makes the installer natively and signs through
    Azure Artifact Signing when AZURE_SIGNING_ENDPOINT, AZURE_SIGNING_ACCOUNT, AZURE_SIGNING_PROFILE and
@@ -15,9 +14,7 @@ const ROOT = path.join(__dirname, '..');
 const STAGE = path.join(ROOT, 'stage');
 const args = process.argv.slice(2);
 const flag = (n) => args.includes(n);
-const opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; };
 const STORE = flag('--store');
-const PUBLISH = opt('--publish', 'never');
 const ON_WINDOWS = process.platform === 'win32';
 
 const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
@@ -61,7 +58,7 @@ const config = {
   directories: { app: STAGE, output: path.join(ROOT, 'release'), buildResources: path.join(ROOT, 'buildres') },
   electronVersion: require(path.join(ROOT, 'node_modules', 'electron', 'package.json')).version,
   asar: false, npmRebuild: false, nodeGypRebuild: false, buildDependenciesFromSource: false,
-  publish: ghRepo.length === 2 && ghRepo[0] ? [{ provider: 'github', owner: ghRepo[0], repo: ghRepo[1], releaseType: 'release' }] : null,
+  publish: ghRepo.length === 2 && ghRepo[0] ? [{ provider: 'github', owner: ghRepo[0], repo: ghRepo[1], releaseType: pkg.version.includes('-') ? 'prerelease' : 'release' }] : null,
   win: {
     target: STORE ? [{ target: 'appx', arch: ['x64'] }] : (ON_WINDOWS ? [{ target: 'nsis', arch: ['x64'] }, { target: 'zip', arch: ['x64'] }] : [{ target: 'zip', arch: ['x64'] }]),
     icon, executableName: 'Dodo', artifactName: 'Dodo-${version}-win-x64-portable.${ext}',
@@ -85,7 +82,7 @@ const config = {
     const groups = ResEdit.Resource.IconGroupEntry.fromEntries(r.entries);
     ResEdit.Resource.IconGroupEntry.replaceIconsForResource(r.entries, groups.length ? groups[0].id : 1, groups.length ? groups[0].lang : 1033, iconFile.icons.map((i) => i.data));
     for (const vi of ResEdit.Resource.VersionInfo.fromEntries(r.entries)) {
-      const [a, b, c] = pkg.version.split('.').map(Number);
+      const [a, b, c] = pkg.version.split('.').map((n) => parseInt(n, 10) || 0);
       vi.setFileVersion(a, b, c, 0, 1033); vi.setProductVersion(a, b, c, 0, 1033);
       vi.setStringValues({ lang: 1033, codepage: 1200 }, { FileDescription: 'Dodo', ProductName: 'Dodo', CompanyName: 'Mr. Interactive', OriginalFilename: 'Dodo.exe', InternalName: 'Dodo', LegalCopyright: 'Mr. Interactive' });
       vi.outputToResourceEntries(r.entries);
@@ -97,6 +94,6 @@ const config = {
 if (STORE) delete config.publish;
 
 const builder = require('electron-builder');
-builder.build({ targets: builder.Platform.WINDOWS.createTarget(null, builder.Arch.x64), config, publish: STORE ? 'never' : PUBLISH })
+builder.build({ targets: builder.Platform.WINDOWS.createTarget(null, builder.Arch.x64), config, publish: 'never' }) // the pipeline publishes, once every test has passed
   .then((out) => console.log('\nbuilt:\n' + out.map((p) => '  ' + p).join('\n')))
   .catch((e) => { console.error(e); process.exit(1); });

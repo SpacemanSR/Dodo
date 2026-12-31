@@ -2,7 +2,7 @@
 
 A little bird who lives on the right edge of your screen. He flies off for the file you were about to go looking for, and waits until you look.
 
-He used to be called Skitter. How he behaves, and why, is in **[docs/behavior.md](docs/behavior.md)**: he waits at the edge until you look, a no changes what he brings next, and his notes on you stay yours. To meet him without installing anything, open `demo/dodo-demo.html` in a browser.
+He used to be called Skitter. How he behaves, and why, is in **[docs/behavior.md](docs/behavior.md)**: he waits at the edge until you look, a no changes what he brings next, and his notes on you stay yours. To meet him without installing anything, open `docs/demo.html` in a browser. `docs/index.html` is the download page and `docs/guide.html` the one-page guide for testers.
 
 ## Using him
 

@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dodo for Windows</title>
+<meta name="claude:search" content="The download page for Dodo, a small bird who lives on the edge of a Windows screen and fetches files. A visitor downloads the beta, reads how to install it past the Windows warning, sees what to ask him for, and finds the guide and the feedback form. A big yellow page with a blue cartoon bird perched on its right edge holding a file in his beak.">
+<meta name="description" content="Dodo is a small bird who lives on the edge of your Windows screen. Ask him for a file and he flies off, finds it and lands with it in his beak.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&family=Figtree:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:light dark;--sun:#fdc41f;--navy:#17233f;--blue:#2e72e8;--deep:#1d4fb0;--red:#d8351f;--bg:light-dark(#fff,#111a30);--ink:light-dark(#17233f,#f1f5fd);--dim:light-dark(#4a5672,#b3bfd8);--rule:light-dark(#d8dfeb,#2b395a);--link:light-dark(#1d5bcf,#8db5ff)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}:root{--pad:max(20px,5vw,calc((100vw - 1140px)/2))}html{scroll-behavior:smooth;scroll-padding-top:16px}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 Figtree,"Segoe UI",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Fredoka,"Segoe UI",system-ui,sans-serif;font-weight:600;line-height:1.08;margin:0;text-wrap:balance}h2{font-size:clamp(28px,4.4vw,40px)}h3{font-size:22px;line-height:1.2}
+p{margin:0;max-width:62ch}a{color:var(--link)}:focus-visible{outline:3px solid var(--blue);outline-offset:3px;border-radius:6px}
+.band{padding:clamp(40px,6vw,76px) var(--pad)}
+.btn{display:inline-flex;align-items:center;min-height:52px;padding:10px 26px;border-radius:14px;font:600 18px/1.25 Fredoka,"Segoe UI",sans-serif;text-decoration:none}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<style>
+.hero{background:var(--sun);color:var(--navy);position:relative;overflow:hidden;padding-bottom:0}
+nav{display:flex;flex-wrap:wrap;gap:6px 24px;align-items:center;padding:16px var(--pad)}nav b{font:600 24px Fredoka,"Segoe UI",sans-serif;margin-right:auto}nav a{color:var(--navy);font-weight:600;text-decoration:none;padding:8px 0}nav a:hover{text-decoration:underline}
+.top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.02fr);align-items:center;min-height:min(600px,78vh);padding-left:var(--pad)}
+.say{padding:24px 0 56px;max-width:560px;position:relative;z-index:1}.say h1{font-size:clamp(36px,5vw,56px)}.say>p{margin:18px 0 26px;font-size:19px;max-width:44ch}
+.go{display:flex;flex-wrap:wrap;gap:12px}.go .main{background:var(--navy);color:#fff}.go .main:hover{background:#24345b}.go .alt{color:var(--navy);box-shadow:inset 0 0 0 2.5px var(--navy)}.go .alt:hover{background:#ffd658}
+.fine{font-size:15px;margin-top:14px!important;font-weight:500}
+.pic{position:relative;align-self:end;margin-left:-20px}.pic::before{content:"";position:absolute;width:86%;aspect-ratio:1;border-radius:50%;background:#fff3cd;right:-14%;top:5%}#dodo{display:block;position:relative;width:100%;height:auto;aspect-ratio:120/104}
+.tag{position:absolute;left:3%;top:83%;background:#fff;color:var(--navy);border:3px solid var(--navy);border-radius:16px;padding:10px 16px;font-weight:600;font-size:clamp(14px,1.6vw,18px);line-height:1.3}.tag small{display:block;font-weight:500;font-size:14px;color:#4a5672}
+.tag::after{content:"";position:absolute;left:30%;top:-12px;width:20px;height:20px;background:#fff;border:solid var(--navy);border-width:3px 0 0 3px;transform:rotate(45deg)}
+@media(max-width:760px){.top{grid-template-columns:minmax(0,1fr)}.say{padding:12px var(--pad) 0 0}.pic{width:min(440px,92vw);margin:14px 0 0 auto}}@media(max-width:480px){nav b{flex-basis:100%}nav{gap:0 22px;padding-bottom:6px}.tag{top:82%;padding:8px 12px;font-size:13.5px}.tag small{font-size:13px}.tag::after{width:14px;height:14px;top:-9.5px}}
+</style>
+<header class="hero">
+  <nav aria-label="Main"><b>Dodo</b><a href="#install">Install</a><a href="#ask">What to ask</a><a href="#private">Privacy</a><a href="guide.html">Guide</a></nav>
+  <div class="top">
+    <div class="say">
+      <h1>He brings the file you were about to go looking for.</h1>
+      <p>Dodo is a small bird who lives on the edge of your screen. Ask him for a file and he flies off, finds it, and lands with it in his beak.</p>
+      <div class="go"><a class="btn main" id="get" href="https://github.com/SpacemanSR/Skitter/releases">Get the beta for Windows</a><a class="btn alt" href="demo.html">Try him in your browser</a></div>
+      <p class="fine" id="which">For Windows 10 and 11, 64-bit.</p>
+    </div>
+    <div class="pic"><canvas id="dodo" width="1200" height="1040" role="img" aria-label="Dodo, a blue bird with a yellow tail and a big yellow and red beak, standing on his perch with a file in his beak"></canvas><div class="tag">market_budget.xlsx<small>Edited Tuesday, in Projects</small></div></div>
+  </div>
+</header>
+
+<style>
+.steps{list-style:none;margin:30px 0 0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:36px}.steps h3{margin-bottom:8px}.steps p+p{margin-top:10px}.steps li{border-top:4px solid var(--red);padding-top:16px}
+kbd,.press{font:inherit;font-weight:600;background:light-dark(#fff1c2,#4b3f12);border-radius:6px;padding:1px 7px;white-space:nowrap}
+@media(max-width:760px){.steps{grid-template-columns:minmax(0,1fr);gap:26px}}
+</style>
+<section class="band" id="install"><div>
+  <h2>Installing takes one extra click</h2>
+  <ol class="steps">
+    <li><h3>Download and open it</h3><p>The file is called Dodo-Setup. It comes from GitHub, where he still goes by his old name, Skitter.</p><p>If your browser holds the download back, choose <span class="press">Keep</span> in its downloads list.</p></li>
+    <li><h3>Get past the Windows warning</h3><p>Windows will say it protected your PC. Choose <span class="press">More info</span>, then <span class="press">Run anyway</span>.</p><p>You see this because the beta isn’t signed yet, so Windows can’t tell who made it.</p></li>
+    <li><h3>Give him time to read</h3><p>He starts with your Documents, Desktop and Downloads folders. If you have a lot of files, he may miss some until he’s finished.</p><p>You can change the folders in the window that opens.</p></li>
+  </ol>
+</div></section>
+
+<style>
+#ask{background:var(--blue);color:#fff}#ask dl{margin:30px 0 0;display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:0 40px}#ask dt,#ask dd{margin:0;padding:20px 0;border-top:2px solid rgba(255,255,255,.35)}#ask dt{font:600 clamp(22px,3.2vw,32px)/1.15 Fredoka,"Segoe UI",sans-serif}#ask dd{font-size:18px}#ask kbd{background:var(--deep)}
+@media(max-width:760px){#ask dl{grid-template-columns:minmax(0,1fr)}#ask dd{border:0;padding:0 0 20px}#ask dt{padding-bottom:6px}}
+</style>
+<section class="band" id="ask"><div>
+  <h2>Ask the way you’d ask a person</h2>
+  <p style="margin-top:12px">Click him, or press <kbd>Ctrl+Alt+B</kbd>, and type a few words. He stays put until you press Enter.</p>
+  <dl>
+    <dt>“market budget”</dt><dd>He brings one file. Click it to open it, or drag it from his beak into an email, a chat or a folder.</dd>
+    <dt>“the Riverfest stuff”</dt><dd>He brings up to five files that go together and lays them out in his nest. One click opens them all.</dd>
+    <dt>“Not this one”</dt><dd>He goes back for the next best. If the first was right after all, “Go back to” on the card returns it, and he doesn’t count that as a mistake.</dd>
+    <dt>Nothing at all</dt><dd>Switch on “Go looking on his own” and he’ll fetch files that match what you’re working on. He waits on his perch until you look.</dd>
+  </dl>
+</div></section>
+
+<style>
+.two{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,7fr);gap:32px 56px}.two ul{list-style:none;margin:0;padding:0}.two li{padding:16px 0;border-top:1px solid var(--rule)}.two li:first-child{border:0;padding-top:4px}.two b{display:block;font-weight:600}.two li span{color:var(--dim)}
+@media(max-width:760px){.two{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="band" id="private"><div class="two">
+  <h2>Nothing you work on leaves your PC</h2>
+  <ul>
+    <li><b>He reads your files on your own computer</b><span>No file contents, file names or typed words are sent anywhere.</span></li>
+    <li><b>He goes online to check for a new version</b><span>That’s the only time, unless you choose to send feedback.</span></li>
+    <li><b>The microphone starts off</b><span>If you switch on Talk, it listens only while you hold the key, and nothing is recorded.</span></li>
+    <li><b>You can erase what he’s noted about you</b><span>He keeps a history on your PC of the files you opened and what you kept. <a href="privacy.html">Read the full privacy policy</a>.</span></li>
+  </ul>
+</div></section>
+
+<style>
+#tell{background:var(--red);color:#fff}#tell .btn{background:#fff;color:#a32413}#tell .btn:hover{background:#ffe9e4}#tell .btn.alt{background:none;color:#fff;box-shadow:inset 0 0 0 2.5px #fff}#tell .btn.alt:hover{background:#a32413}#tell p{font-size:18px;margin-top:14px}#tell .go{margin:26px 0 0}#tell .small{font-size:16px}
+footer{padding:26px var(--pad) 34px;display:flex;flex-wrap:wrap;gap:8px 24px;color:var(--dim);font-size:15px}footer span{margin-right:auto}
+</style>
+<section class="band" id="tell"><div>
+  <h2>After a week, tell us two numbers</h2>
+  <p>Right-click him and choose Send feedback. The form opens with both filled in: how many of his files you kept, and how many he brought on his own were worth keeping.</p>
+  <div class="go"><a class="btn" href="https://github.com/SpacemanSR/Skitter/issues/new?template=beta-feedback.yml">Send feedback</a><a class="btn alt" href="guide.html">Read the one-page guide</a></div>
+  <p class="small">The form is public and needs a free GitHub account, so leave out the names of private files. No account? Reply to the person who invited you.</p>
+</div></section>
+<footer><span>Dodo is made by Mr. Interactive.</span><a href="guide.html">Guide</a><a href="privacy.html">Privacy</a><a href="https://github.com/SpacemanSR/Skitter">Source on GitHub</a></footer>
+
+<script src="creature.js"></script>
+<script>
+{
+  // the same drawing code as the app, so this is him and not a picture of him
+  const CR = window.Creature, cv = document.getElementById('dodo'), x = cv.getContext('2d'), still = matchMedia('(prefers-reduced-motion: reduce)');
+  let rig = null, last = 0, t0 = 0, blink = 0, next = 1800;
+  const draw = (now) => {
+    const dt = Math.min(0.05, (now - last) / 1000) || 0.016; last = now; if (!t0) t0 = now; const t = (now - t0) / 1000;
+    if (now > next) { const u = (now - next) / 190; blink = u < 1 ? Math.sin(Math.PI * u) : 0; if (u >= 1) next = now + 1600 + Math.random() * 4200; }
+    rig = CR.ease(rig, 'offer', 1 + t, t, dt, { flap: 0, nod: 0, look: 0 });
+    x.setTransform(10, 0, 0, 10, 0, 0); x.clearRect(0, 0, 120, 104); x.translate(78, 91); x.scale(1.26, 1.26);
+    x.save(); x.translate(25, 0); CR.drawPerch(x, { t }); x.restore();
+    CR.drawBird(x, { facing: -1, rig, pt: 1 + t, flap: 0, carrying: true, blink, squash: 1, lookDir: 0, t });
+  };
+  const loop = (now) => { draw(now); if (!still.matches) requestAnimationFrame(loop); };
+  if (still.matches) for (let i = 1; i < 90; i++) draw(i * 16); else requestAnimationFrame(loop);
+
+  // point the button at the newest installer, betas included, and say which one it is
+  const get = document.getElementById('get'), which = document.getElementById('which');
+  fetch('https://api.github.com/repos/SpacemanSR/Skitter/releases?per_page=10').then((r) => (r.ok ? r.json() : Promise.reject())).then((list) => {
+    for (const r of list) {
+      const a = r.assets.find((f) => /^Dodo-Setup-[\w.-]+\.exe$/.test(f.name)); if (!a) continue;
+      get.href = a.browser_download_url; get.textContent = 'Download the beta for Windows';
+      which.textContent = 'Version ' + r.tag_name.replace(/^v/, '') + ', ' + Math.round(a.size / 1048576) + ' MB. For Windows 10 and 11, 64-bit.'; return;
+    }
+    get.hidden = true; which.textContent = 'The first beta isn’t out yet. Until then, try him in your browser.';
+  }).catch(() => { /* the plain link to the releases page still works */ });
+}
+</script>
+</body>
+</html>

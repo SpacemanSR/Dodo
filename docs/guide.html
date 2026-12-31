@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dodo tester guide</title>
+<meta name="claude:search" content="A one-page guide for people testing Dodo, a desktop bird who fetches files on Windows. It shows how to ask him for a file, what to do when he lands, what to try each day of the first week, and what to know if something goes wrong. A printable cheat sheet with a yellow heading and a small blue bird.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&family=Figtree:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:light dark;--sun:#fdc41f;--navy:#17233f;--red:light-dark(#d8351f,#ff7d69);--bg:light-dark(#fff,#111a30);--ink:light-dark(#17233f,#f1f5fd);--rule:light-dark(#d8dfeb,#2b395a);--key:light-dark(#fff1c2,#4b3f12);--link:light-dark(#1d5bcf,#8db5ff)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Figtree,"Segoe UI",system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:Fredoka,"Segoe UI",system-ui,sans-serif;font-weight:600;line-height:1.1;margin:0}h2{font-size:22px;margin-bottom:8px}a{color:var(--link)}p{margin:0}
+kbd{font:inherit;font-weight:600;background:var(--key);border-radius:5px;padding:0 6px;white-space:nowrap}:focus-visible{outline:3px solid #2e72e8;outline-offset:2px}
+</style>
+</head>
+<body>
+<style>
+header{background:var(--sun);color:var(--navy);padding:14px max(5vw,20px) 0}header>div{max-width:1000px;margin:0 auto;display:flex;align-items:flex-end;justify-content:space-between;gap:20px}header .t{padding:12px 0 24px}h1{font-size:clamp(32px,5vw,46px)}header p{font-size:18px;margin-top:8px;max-width:46ch}#dodo{width:190px;height:143px;flex:none;margin-right:-6px}
+main{max-width:1000px;margin:0 auto;padding:28px max(5vw,20px) 40px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:30px 48px}main{max-width:calc(1000px + 10vw)}
+dl{margin:0}dl div{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:14px;padding:9px 0;border-top:1px solid var(--rule)}dt{font-weight:600}dd{margin:0}
+ul{margin:0;padding:0;list-style:none}li{padding:9px 0;border-top:1px solid var(--rule)}.first{border-top:3px solid var(--red)!important}
+footer{max-width:calc(1000px + 10vw);margin:0 auto;padding:0 max(5vw,20px) 36px;font-size:15px}
+@media(max-width:700px){main{grid-template-columns:minmax(0,1fr)}#dodo{width:128px;height:96px}}
+@media print{@page{size:letter;margin:0}:root{color-scheme:light}body{font-size:13.5px;line-height:1.4;-webkit-print-color-adjust:exact;print-color-adjust:exact}header{padding:14px 44px 0}h1{font-size:34px}header p{font-size:14px}#dodo{width:150px;height:113px}main{padding:22px 44px 12px;gap:20px 34px;grid-template-columns:repeat(2,minmax(0,1fr))}h2{font-size:19px;margin-bottom:5px}dl div,li{padding:7px 0}footer{padding:0 44px;font-size:12.5px}footer a{color:inherit}}
+</style>
+<header><div><div class="t"><h1>Your first week with Dodo</h1><p>He lives at the right edge of your screen. Click him, type a few words about a file, and press Enter.</p></div><canvas id="dodo" width="760" height="572" role="img" aria-label="Dodo the bird on his perch, listening"></canvas></div></header>
+<main>
+  <section><h2>Ask him</h2><dl>
+    <div class="first"><dt>To call him</dt><dd>Click him, or press <kbd>Ctrl+Alt+B</kbd>.</dd></div>
+    <div><dt>One file</dt><dd>Use words from its name or what it’s about: “market budget”.</dd></div>
+    <div><dt>Files that go together</dt><dd>Add “stuff” or “everything”: “the Riverfest stuff”.</dd></div>
+    <div><dt>Out loud</dt><dd>Switch on Talk first. Hold <kbd>Ctrl+Alt+B</kbd>, say it, let go, check the words, press Enter.</dd></div>
+  </dl></section>
+  <section><h2>When he lands</h2><dl>
+    <div class="first"><dt>Open the file</dt><dd>Click the card.</dd></div>
+    <div><dt>Send it to someone</dt><dd>Drag it from his beak into the email or chat.</dd></div>
+    <div><dt>It’s the wrong file</dt><dd>Choose “Not this one”. He goes back for the next best.</dd></div>
+    <div><dt>You wanted the last one</dt><dd>Choose “Go back to” on the card, or press <kbd>Ctrl+Z</kbd>. He won’t count it as a mistake.</dd></div>
+    <div><dt>He couldn’t find it</dt><dd>Right-click him, choose “He missed a file”, and show him which.</dd></div>
+  </dl></section>
+  <section><h2>What to do this week</h2><dl>
+    <div class="first"><dt>Day 1</dt><dd>Ask for five files you actually need. Real work tells us more than trick questions.</dd></div>
+    <div><dt>Day 2</dt><dd>Right-click him, open “What Dodo can do” and switch on “Go looking on his own”.</dd></div>
+    <div><dt>All week</dt><dd>When he turns up with a file you didn’t ask for, rest your pointer on him to see it. If it’s no use, choose “No thanks”, because that’s how he learns.</dd></div>
+    <div><dt>Day 7</dt><dd>Right-click him and choose “Send feedback”. His two numbers are filled in for you.</dd></div>
+  </dl></section>
+  <section><h2>Good to know</h2><ul>
+    <li class="first">Your files stay on your PC. The feedback form is public, so leave out the names of private files.</li>
+    <li>He reads the text inside Office, PDF and text files. He finds pictures and video by name only.</li>
+    <li>Talk understands English only.</li>
+    <li>You can’t drag a file into a program that’s running as administrator. Windows blocks it.</li>
+    <li>To close him, right-click and choose Quit. To remove him, use Windows Settings, then delete the folder <b>%APPDATA%\Dodo</b> to clear his notes too.</li>
+  </ul></section>
+</main>
+<footer>Need the installer again, or stuck on the Windows warning? <a href="index.html#install">See the download page</a>. No GitHub account for the feedback form? Reply to the person who invited you.</footer>
+<script src="creature.js"></script>
+<script>
+{
+  const CR = window.Creature, cv = document.getElementById('dodo'), x = cv.getContext('2d'), still = matchMedia('(prefers-reduced-motion: reduce)');
+  let rig = null, last = 0, t0 = 0, blink = 0, next = 1600;
+  const draw = (now) => {
+    const dt = Math.min(0.05, (now - last) / 1000) || 0.016; last = now; if (!t0) t0 = now; const t = (now - t0) / 1000;
+    if (now > next) { const u = (now - next) / 190; blink = u < 1 ? Math.sin(Math.PI * u) : 0; if (u >= 1) next = now + 1600 + Math.random() * 4200; }
+    rig = CR.ease(rig, 'listen', 1 + t, t, dt, { flap: 0, nod: 0, look: 0 });
+    x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, cv.width, cv.height); x.scale(7.6, 7.6); x.translate(56, 68);
+    x.save(); x.translate(25, 0); CR.drawPerch(x, { t }); x.restore(); CR.drawBird(x, { facing: -1, rig, pt: 1 + t, flap: 0, carrying: false, blink, squash: 1, lookDir: 0, t });
+  };
+  for (let i = 1; i < 60; i++) draw(i * 16);
+  const loop = (now) => { draw(now); if (!still.matches) requestAnimationFrame(loop); }; if (!still.matches) requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>

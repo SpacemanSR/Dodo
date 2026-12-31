@@ -53,10 +53,23 @@ What to expect: signed downloads can still show "Windows protected your PC" for 
    - **Store listing:** description, at least one screenshot (1366×768 or larger), and the search terms.
 6. Certification usually takes one to three business days. The Store build starts with Windows through a startup task, which users can turn off in Task Manager › Startup apps, and the Store delivers its updates.
 
-## 4. Cutting a release
+## 4. A beta for testers
+
+A version with a dash, like `0.5.0-beta.1`, goes out as a pre-release. Testers get the next beta by itself; anyone on an older full release doesn't.
+
+1. Merge to `main`, with the version you want in `package.json` (`npm version 0.5.0-beta.2 --no-git-tag-version` for the next one).
+2. GitHub › **Actions** › **release** › **Run workflow** › branch `main` › tick **Publish** › Run. It takes about ten minutes. Publishing is the last step, so a build that fails a test never goes out.
+3. First time only: **Settings › Pages** › *Deploy from a branch* › `main`, folder `/docs`. The download page is then at `https://spacemansr.github.io/Skitter/`. It finds the newest beta by itself.
+4. First time only: put your contact email in `docs/privacy.html` (it says `[contact email]`), and check the repository's description still fits him.
+5. Download from that page on your own PC and install it before you send anyone the link.
+6. Send testers the page. Their feedback arrives under **Issues** with the label `beta`.
+
+## 5. Cutting a full release
+
+Set the version without a dash, merge, then run the workflow with **Publish** ticked as above, or push a tag:
 
 ```bash
-npm version 0.5.0 --no-git-tag-version   # or edit package.json
+npm version 0.5.0 --no-git-tag-version
 git commit -am "Dodo 0.5.0"
 git tag v0.5.0
 git push && git push --tags
@@ -64,13 +77,13 @@ git push && git push --tags
 
 The pipeline then:
 - checks the tag matches `package.json`
-- fetches the pinned model and verifies it
-- runs the engine, findability and manners tests and the ranking quality gate (top-1 must stay ≥ 0.85)
+- fetches the pinned models and verifies them
+- runs the engine, findability, manners and Talk tests and the ranking quality gate (top-1 must stay ≥ 0.85)
 - builds and signs the installer and portable zip
-- smoke-tests the packaged app
+- smoke-tests and click-tests the packaged app
 - checks the signatures
-- publishes the GitHub Release, which installed copies pick up within six hours
 - builds the Store package
+- publishes the GitHub Release, with `.github/release-notes.md` as its text; installed copies pick it up within six hours
 
 Before the **first** public release, also go through `docs/test-checklist.md` on your own PC.
 

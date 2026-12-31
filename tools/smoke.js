@@ -75,6 +75,7 @@ child.on('exit', (code) => {
     ['The Set: several files laid out in the nest', saw(/set: laid out true files [3-5]/)],
     ['The Set: all of it can be carried at once', saw(/set: all of it can be carried true nest empty after true/)],
     ['The Set: one click opens every file', (() => { const m = log.match(/one click opened (\d+) of (\d+)/); return !!m && +m[1] > 1 && m[1] === m[2]; })()],
+    ['feedback opens a form with only his version, Windows and his two counts filled in', saw(/feedback: carries numbers,setup,template,version \| Kept \d+ of \d+ fetches\. On his own: kept \d+ of the \d+ looked at\. \| no paths true in the menu true/)],
     ['the offer to go looking on his own comes once, and changes nothing by itself', saw(/offer: shown once true still off until you say so true/)]
   ];
   console.log('\n--- checks ---');

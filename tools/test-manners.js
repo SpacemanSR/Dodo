@@ -103,6 +103,8 @@ const holds = (dir, word) => fs.readdirSync(dir).filter((f) => fs.statSync(path.
   st.set('talk', true); ok(fs.readFileSync(sf, 'utf8').replace(/\s/g, '') === '{"talk":true}', 'only what you changed is written down');
   fs.writeFileSync(sf, JSON.stringify({ autoMode: true, searchLog: true, semantic: false })); st = new Settings(sf); ok(st.get('autoMode') && st.get('searchLog') && !st.get('semantic'), 'someone upgrading keeps the switches they had');
 
+  ok(fs.readFileSync(path.join(__dirname, '..', 'docs', 'creature.js'), 'utf8') === fs.readFileSync(path.join(__dirname, '..', 'src', 'renderer', 'creature.js'), 'utf8'), 'the download page draws the same bird as the app (node demo/build.js)');
+
   // nothing in the app talks to a network except the updater and the model download used when running from source
   const net = /require\(['"](?:node:)?(?:https?|net|dgram|tls|http2|ws|axios|node-fetch)['"]\)|(?<![.\w])fetch\(|XMLHttpRequest|WebSocket|sendBeacon|electron-updater/;
   const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((x) => (x.isDirectory() ? walk(path.join(d, x.name)) : [path.join(d, x.name)]));

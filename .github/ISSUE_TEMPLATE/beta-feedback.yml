@@ -1,0 +1,46 @@
+name: Beta feedback
+description: Tell us how Dodo did. About two minutes.
+title: "Beta feedback: "
+labels: [beta]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Everyone can read this form once you send it.** Please leave out the names of private files, and check screenshots before you add them.
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What kind of feedback is it?
+      options:
+        - A week with Dodo
+        - Something broke
+        - Something confused me
+        - An idea
+    validations:
+      required: true
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened?
+      description: What did you ask him for, or what were you doing? What did he do? If he brought the wrong file, what kind of file did you want instead?
+    validations:
+      required: true
+  - type: input
+    id: numbers
+    attributes:
+      label: His two numbers
+      description: Right-click Dodo and copy the two "kept" lines. If you opened this form from his menu, they're already here.
+      placeholder: Kept 14 of 20 fetches. On his own, kept 4 of the 9 looked at.
+  - type: input
+    id: version
+    attributes:
+      label: Dodo's version
+      description: It's at the bottom of his right-click menu.
+      placeholder: 0.5.0-beta.1
+    validations:
+      required: true
+  - type: input
+    id: setup
+    attributes:
+      label: Your setup
+      placeholder: Windows 11, two screens

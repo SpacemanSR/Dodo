@@ -184,6 +184,14 @@ function send(channel, data) { if (win && !win.isDestroyed()) win.webContents.se
 // ---------- tray + menu ----------
 function trayIcon() { try { const img = nativeImage.createFromPath(path.join(__dirname, '..', 'assets', 'tray.png')); if (!img.isEmpty()) return img; } catch (e) {} return nativeImage.createEmpty(); }
 function pct(x) { return Math.round((x || 0) * 100) + '%'; }
+/* Feedback goes through the browser, on a public form, and nothing is sent until you press submit there. He fills in only
+   what's in his own menu: his version, the Windows version, and how often you kept what he brought. */
+const FEEDBACK = 'https://github.com/SpacemanSR/Skitter/issues/new';
+function feedbackUrl() {
+  const sum = engineStats.summary || {}, un = sum.uninvited || { seen: 0, kept: 0 };
+  return FEEDBACK + '?' + new URLSearchParams({ template: 'beta-feedback.yml', version: app.getVersion(), numbers: 'Kept ' + (sum.kept || 0) + ' of ' + (sum.total || 0) + ' fetches. On his own: kept ' + un.kept + ' of the ' + un.seen + ' looked at.',
+    setup: (process.platform === 'win32' ? 'Windows ' : process.platform + ' ') + require('os').release() + ', ' + screen.getAllDisplays().length + ' screen(s)' }).toString();
+}
 function buildMenu() {
   const s = engineStats, sum = s.summary || {}, un = sum.uninvited || { seen: 0, kept: 0, unseen: 0 }, multi = screen.getAllDisplays().length > 1;
   const meaning = s.semantic === 'on' ? (s.chunks ? 'Meaning search: ' + pct(s.embeddedChunks / s.chunks) + ' of passages ready' : 'Meaning search: on')
@@ -200,6 +208,7 @@ function buildMenu() {
     { label: sum.total ? 'Kept ' + sum.kept + ' of ' + sum.total + ' fetches' : 'No fetches yet', enabled: false },
     // the number that decides whether going on his own is worth it
     ...(settings.get('autoMode') || un.seen || un.unseen ? [{ label: un.seen || un.unseen ? 'On his own: kept ' + un.kept + ' of the ' + un.seen + ' you looked at' + (un.unseen ? ' · ' + un.unseen + ' never looked at' : '') : 'On his own: nothing yet', enabled: false }] : []),
+    { label: 'Send feedback…', click: () => shell.openExternal(feedbackUrl()) },
     { label: 'More', submenu: [
       { label: (s.scanning ? 'Reading folders… ' : '') + (s.count || 0).toLocaleString() + ' files indexed', enabled: false },
       { label: meaning, enabled: false },
@@ -698,6 +707,7 @@ async function smokeTest() {
   const opened = [], realOpen = shell.openPath; shell.openPath = async (p) => { opened.push(path.basename(p)); return ''; };
   await js("(() => { const k = document.querySelector('.shelf-acts .all'); for (const t of ['mousedown', 'mouseup']) k.dispatchEvent(new MouseEvent(t, { bubbles: true, button: 0 })); })()"); await sleep(900); shell.openPath = realOpen;
   log.debug('[smoke] set: one click opened', opened.length, 'of', setNames.length); await sleep(1500);
+  { const f = new URL(feedbackUrl()), q = [...f.searchParams.keys()].sort().join(); log.debug('[smoke] feedback: carries', q, '|', f.searchParams.get('numbers'), '| no paths', !/[\\/]|\.(docx|xlsx|md|txt|pdf)/i.test(f.searchParams.get('numbers') + f.searchParams.get('setup')), 'in the menu', buildMenu().items.some((i) => i.label === 'Send feedback…')); }
   // ---- the one offer: after ten kept files, inside the box you opened, once ----
   for (let i = 0; i < 2; i++) { const g = await engine.call('gather', { subject: 'harvest market' }); for (const p of g.set.items) await recordOutcome(p.id, 'accept'); }
   const offered = () => js("!document.getElementById('offer').classList.contains('hidden')");

@@ -1,7 +1,7 @@
 {
   "name": "dodo",
   "productName": "Dodo",
-  "version": "0.5.0",
+  "version": "0.5.0-beta.1",
   "description": "A little bird who lives on the edge of your screen, flies off for the file you were about to go looking for, and waits until you look.",
   "main": "src/main.js",
   "scripts": {
