@@ -1,10 +1,12 @@
-# Drive Skitter with the real mouse and keyboard on Windows and check he answers every click.
+# Drive Dodo with the real mouse and keyboard on Windows and check he answers every click.
 #   Round 1: click him, type, Enter -> he fetches; click the card -> the file opens
 #   Round 2: another app has the foreground; click him -> the task box opens again (the 0.3.1 bug), fetch
 #   Round 3: with the card still up, click him -> the task box opens again; fetch; "Not this one" -> retry
 #   Round 4: a PDF with a preview: hover the picture (card opens wide), glide down, click "click to open"
-#   Round 5: live session: Ctrl+Alt+L, open documents in Notepad, he searches on his own; shelf click; Ctrl+Alt+L ends it
-# Usage: powershell -File tools/click-test.ps1 -Exe <Skitter.exe | electron.exe> [-AppArg .]
+#   Round 3b: "Go back to..." -> the file before it returns (undo)
+#   Round 5: live session: Ctrl+Alt+L, open documents in Notepad, he searches on his own and waits to be looked at;
+#            nest click; Ctrl+Alt+L ends it
+# Usage: powershell -File tools/click-test.ps1 -Exe <Dodo.exe | electron.exe> [-AppArg .]
 param([Parameter(Mandatory = $true)][string]$Exe, [string]$AppArg = '')
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Windows.Forms
@@ -19,7 +21,7 @@ public static class M {
 "@
 $root = Split-Path $PSScriptRoot -Parent
 $Exe = (Resolve-Path $Exe).Path
-$data = Join-Path $env:TEMP ("skitter-click-" + [guid]::NewGuid().ToString('N').Substring(0, 8))
+$data = Join-Path $env:TEMP ("dodo-click-" + [guid]::NewGuid().ToString('N').Substring(0, 8))
 $env:GOFER_USERDATA = $data
 $env:GOFER_DEBUG = '1'
 $env:GOFER_ROOTS = (Join-Path $root 'tests\fixtures\Documents') + ';' + (Join-Path $root 'tests\fixtures\Desktop')
@@ -72,6 +74,15 @@ try {
         Check "'Not this one' sends him for another" (WaitFor 'retry' { (Lines | Select-String '\[mode\] trip').Count -gt $before } 4)
         WaitFor 'card' { (Mode) -eq 'present' } 20 | Out-Null
         Start-Sleep 1
+        # Undo: the wide, short zone is the "Go back to..." button
+        $zz = Zones; $u = $zz | Where-Object { $_[2] -gt 200 -and $_[3] -lt 50 } | Select-Object -First 1
+        if ($u) {
+          Write-Host "click Go back at $($u[0] + 60),$($u[1] + [int]($u[3] / 2))"
+          [M]::Click($wa.X + $u[0] + 60, $wa.Y + $u[1] + [int]($u[3] / 2))
+          Check 'round 3b: "Go back to" returns the last file' (WaitFor 'undo' { Lines | Select-String 'undo .* \(verdict withdrawn' } 6)
+          WaitFor 'card' { (Mode) -eq 'present' } 20 | Out-Null
+          Start-Sleep 1
+        } else { Write-Host 'INFO no second file to go back from this run; undo click not exercised' }
         # Round 4: a file with a picture. Hover the picture (the card opens wide), then move down to
         # "click to open" the way a hand does and click it. 0.3.2 shrank the card on the way down.
         if (Ask 'round 4 (file with a preview)' 'asteroid roguelike') {
@@ -104,28 +115,36 @@ try {
   $docs = 'Documents\Projects\podcast_prep_notes.txt', 'Documents\Projects\harvest_market_pitch.txt', 'Documents\Games\card_game_rules.txt', 'Desktop\todo.txt'
   foreach ($d in $docs) {
     Start-Process notepad.exe (Join-Path $root ('tests\fixtures\' + $d)); Start-Sleep 13
-    # if he brought a card, wave it off (click him, Esc the box) so he keeps following
+    # his own finds must wait to be looked at: no card until we click him
+    if ((Mode) -eq 'waiting') {
+      Start-Sleep 2; Check 'round 5: his own find waits, no card opens by itself' ((Mode) -eq 'waiting' -and -not (Zones | Where-Object { $_[2] -gt 200 }))
+      ClickHim; Check 'round 5: clicking him shows it' (WaitFor 'card' { (Mode) -eq 'present' } 4); Start-Sleep 1
+    }
+    # wave the card off (click him, Esc the box) so he keeps following
     if ((Mode) -eq 'present') { ClickHim; Start-Sleep -Milliseconds 600; [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep 1 }
   }
-  $liveLines = Lines | Select-String '\[live\] (trip|shelf|too weak|nothing)'
+  $liveLines = Lines | Select-String '\[live\] (trip|nest|too weak|nothing)'
   $liveLines | ForEach-Object { Write-Host "  live: $_" }
   Check 'round 5: he searched on his own as documents changed' ($liveLines.Count -ge 2)
-  $shelf = Lines | Select-String '\[live\] shelf'
+  $shelf = Lines | Select-String '\[live\] nest'
   if ($shelf -and (Mode) -eq 'idle') {
+    # the nest is folded until looked at: rest the pointer on it first
+    $zz = Zones; $nest = $zz | Where-Object { $_[2] -eq 52 -and $_[3] -eq 34 } | Select-Object -First 1
+    if ($nest) { [M]::SetCursorPos($wa.X + $nest[0] + 26, $wa.Y + $nest[1] + 17); Start-Sleep -Milliseconds 300; [M]::SetCursorPos($wa.X + $nest[0] + 27, $wa.Y + $nest[1] + 17); Start-Sleep -Milliseconds 600 }
     $zz = Zones; $chip = $zz | Where-Object { $_[2] -lt 300 -and $_[2] -gt 100 -and $_[3] -lt 200 } | Select-Object -Last 1
     if ($chip) {
-      Write-Host "click shelf at $($chip[0] + [int]($chip[2] / 2)),$($chip[1] + $chip[3] - 26)"
+      Write-Host "click nest item at $($chip[0] + [int]($chip[2] / 2)),$($chip[1] + $chip[3] - 26)"
       [M]::Click($wa.X + $chip[0] + [int]($chip[2] / 2), $wa.Y + $chip[1] + $chip[3] - 26)
-      Check 'round 5: clicking a shelf item hands over its card' (WaitFor 'card' { (Mode) -eq 'present' } 4)
+      Check 'round 5: clicking a nest item hands over its card' (WaitFor 'card' { (Mode) -eq 'present' } 4)
     }
-  } else { Write-Host 'INFO no shelf item this run (fixtures are small); shelf click not exercised' }
+  } else { Write-Host 'INFO nothing in the nest this run (fixtures are small); nest click not exercised' }
   [System.Windows.Forms.SendKeys]::SendWait('^%l')
   Check 'round 5: Ctrl+Alt+L ends the session' (WaitFor 'end' { (Lines | Select-String '\[live\] ended') } 5)
 } finally {
   Lines | Select-String -NotMatch '\[zones\]' | Select-Object -Last 40 | ForEach-Object { Write-Host "  log: $_" }
   Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
   Get-Process notepad -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
-  Get-Process electron, Skitter -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+  Get-Process electron, Dodo -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 }
 $failed = $results | Where-Object { -not $_.Pass }
 if ($failed -or $results.Count -lt 15) { Write-Host "click test failed"; exit 1 }

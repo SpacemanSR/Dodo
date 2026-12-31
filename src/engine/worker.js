@@ -21,6 +21,8 @@ const handlers = {
   async resolveFile(a) { return engine.resolveFile(a); },
   async opened(a) { (a.items || [a]).forEach((o) => engine.opened(o.path, o.ts, o.src)); return true; },
   async outcome(a) { return engine.outcome(a.id, a.outcome); },
+  async withdraw(a) { return engine.withdraw(a.id); },
+  async forget() { return engine.forget(); },
   async stats() { return Object.assign(engine.stats(), { summary: engine.summary() }); },
   async rescan(a) { engine.scan({ full: !!(a && a.full) }); return true; },
   async setRoots(a) { engine.setRoots(a.roots); engine.scan(); return true; },

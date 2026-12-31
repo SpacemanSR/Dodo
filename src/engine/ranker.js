@@ -74,8 +74,8 @@ function labelFor(outcome) {
   if (outcome === 'accept' || outcome === 'reveal') return { label: 1, weight: 1 };
   if (outcome === 'missed') return { label: 1, weight: 1.5 }; // you showed him the file he should have brought
   if (outcome === 'retry' || outcome === 'dismiss') return { label: 0, weight: 1 };
-  if (outcome === 'ignore') return { label: 0, weight: 0.5 };
-  return null;
+  if (outcome === 'ignore') return { label: 0, weight: 0.5 };   // you saw the card and let it fade
+  return null;                                                  // 'unseen': you were busy; that teaches him nothing
 }
 
 module.exports = { Ranker, FEATURES, DEFAULT_W, labelFor };

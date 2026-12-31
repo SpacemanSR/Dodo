@@ -28,41 +28,60 @@
   const index = { docs, df, avgLen: total / docs.length };
 
   const listeners = {};
-  const state = { title: '', context: '', tally: { accept: 0, reveal: 0, retry: 0, ignore: 0, dismiss: 0 }, proposals: new Map(), lastFetch: 0 };
+  const state = { title: '', context: '', tally: { seen: 0, kept: 0, unseen: 0, total: 0 }, proposals: new Map(), verdicts: new Map(), shelf: [], shown: new Set(), live: false, lastFetch: 0 };
   const delay = (ms) => new Promise((r) => setTimeout(r, ms));
   const toast = (msg, ms) => { const t = document.getElementById('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), ms || 2600); };
+
+  const isYes = (v) => v === 'accept' || v === 'reveal';
+  function refused() { return [...state.verdicts].filter(([id, v]) => (v === 'dismiss' || v === 'retry') && state.proposals.get(id).p.mode !== 'task' && state.proposals.get(id).p.doc === state.title).map(([id]) => state.proposals.get(id).d.path); }
+  function pushShelf() { window.gofer.emit('shelf', state.shelf.map((p) => ({ id: p.id, name: p.name, ext: p.ext, reason: p.reason, path: p.path }))); }
+  function toNest(p) { state.shelf.unshift(p); state.shelf.splice(3).forEach((x) => state.verdicts.set(x.id, 'unseen')); pushShelf(); tally(); }
+  function tally() {
+    const t = { seen: 0, kept: 0, unseen: 0 };
+    for (const [id, v] of state.verdicts) { const p = state.proposals.get(id).p; if (p.mode === 'task' || p.invited) continue; if (v === 'unseen') t.unseen++; else { t.seen++; if (isYes(v)) t.kept++; } }
+    window.gofer.emit('tally', t);
+  }
 
   window.gofer = {
     platform: 'web',
     setInteractive(on) { document.getElementById('stage').classList.toggle('live', !!on); },
-    focus() {}, mode() {}, saveUi() {},
-    menu() { toast('On Windows this opens the tray menu: folders, auto mode, rebuild index, hit rate.'); },
+    focus() {}, mode() {}, saveUi() {}, past() {},
+    menu() { toast('On Windows this opens his menu: folders, live session, bring back the last one, erase his notes, how often you keep what he brings.', 4200); },
     getState: async () => ({ ready: true, count: docs.length, presentTimeoutSec: 14, eyelineFrac: 0.2, firstRun: true, tripPace: 'brisk' }),
     on(ch, fn) { (listeners[ch] = listeners[ch] || []).push(fn); return () => { listeners[ch] = (listeners[ch] || []).filter((f) => f !== fn); }; },
     emit(ch, data) { (listeners[ch] || []).forEach((fn) => fn(data)); },
     async fetch(req) {
-      await delay(600 + Math.random() * 700);
+      await delay(300 + Math.random() * 500);
       const mode = req.mode || 'task';
       const q = mode === 'task'
         ? Search.buildQuery([{ text: req.task || '', weight: 1.6 }, { text: state.context, weight: 0.3 }])
         : Search.buildQuery([{ text: state.context, weight: 2 }]);
-      const cands = Search.rank(index, q.terms, { exclude: req.exclude || [], currentTitle: state.title, limit: 6 });
+      const cands = Search.rank(index, q.terms, { exclude: (req.exclude || []).concat(mode === 'task' ? [] : refused()), currentTitle: state.title, limit: 6 });
       state.lastFetch = Date.now();
-      if (!cands.length || (mode === 'auto' && cands[0].coverage < 0.35)) return { found: false, query: q.display };
+      if (!cands.length || (mode === 'auto' && !req.invited && cands[0].coverage < 0.35)) return { found: false, query: q.display };
       const pick = cands[0]; const d = pick.doc;
       const p = { id: 'p' + Date.now() + Math.random().toString(36).slice(2, 6), ts: Date.now(), mode, query: q.display, path: d.path, name: d.name, ext: d.ext, dir: d.dir, dirLabel: d.dirLabel, mtime: d.mtime,
-        matched: pick.matched.map((t) => q.words[t] || t), snippet: Search.bestPassage(d.text, q.terms, q.words, 260) };
+        matched: pick.matched.map((t) => q.words[t] || t), snippet: Search.bestPassage(d.text, q.terms, q.words, 260), forDoc: mode === 'task' ? null : state.title.split(' - ')[0], doc: state.title, invited: !!req.invited };
       const words = p.matched.slice(0, 3); p.reason = words.length ? 'Mentions ' + words.join(', ') : null;
-      state.proposals.set(p.id, d);
+      state.proposals.set(p.id, { p, d });
       return { found: true, proposal: p, alternativesLeft: cands.length - 1 };
     },
     async preview() { return null; },
     async decide(dec) {
-      const d = state.proposals.get(dec.id);
-      if (dec.outcome in state.tally) state.tally[dec.outcome]++;
-      window.gofer.emit('tally', state.tally);
-      if (d && (dec.outcome === 'accept' || dec.outcome === 'reveal')) window.gofer.emit('open-doc', d);
+      const e = state.proposals.get(dec.id); if (!e) return;
+      if (dec.outcome === 'unseen' && state.live) { toNest(e.p); return; }
+      state.verdicts.set(dec.id, dec.outcome); tally();
+      if (dec.outcome === 'accept' || dec.outcome === 'reveal') window.gofer.emit('open-doc', e.d);
     },
+    // undo: the verdict is taken back, unless it was a yes
+    async recall(id) { const e = state.proposals.get(id); if (!e) return null; const v = state.verdicts.get(id); if (v !== 'accept' && v !== 'reveal') state.verdicts.delete(id); tally(); return e.p; },
+    async shelfTake(id) { const i = state.shelf.findIndex((p) => p.id === id); if (i < 0) return null; const [p] = state.shelf.splice(i, 1); pushShelf(); return p; },
+    shelfDrop(id) { const i = state.shelf.findIndex((p) => p.id === id); if (i < 0) return; state.shelf.splice(i, 1); state.verdicts.set(id, 'dismiss'); pushShelf(); tally(); },
+    async noticed() { // live session: what he spots in the document in front of you goes into the nest
+      const r = await window.gofer.fetch({ mode: 'live', exclude: [...state.shown] }); if (!state.live || !r.found) return;
+      state.shown.add(r.proposal.path); toNest(r.proposal);
+    },
+    setLive(on) { state.live = on; state.shown.clear(); if (!on) { state.shelf.splice(0).forEach((p) => state.verdicts.set(p.id, 'unseen')); pushShelf(); tally(); } window.gofer.emit('live', { on, note: on ? 'Live session: I\u2019ll keep up with what you\u2019re working on' : 'Live session ended' }); },
     demo: { state, docs, toast }
   };
 })();

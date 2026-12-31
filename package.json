@@ -1,8 +1,8 @@
 {
-  "name": "skitter",
-  "productName": "Skitter",
-  "version": "0.4.1",
-  "description": "A little yellow robot who lives on the edge of your screen and fetches the file you were about to go looking for.",
+  "name": "dodo",
+  "productName": "Dodo",
+  "version": "0.5.0",
+  "description": "A little bird who lives on the edge of your screen, flies off for the file you were about to go looking for, and waits until you look.",
   "main": "src/main.js",
   "scripts": {
     "start": "electron ."
@@ -22,6 +22,6 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/SpacemanSR/skitter.git"
+    "url": "https://github.com/SpacemanSR/Skitter.git"
   }
 }

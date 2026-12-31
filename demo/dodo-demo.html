@@ -1,0 +1,1351 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Dodo Demo</title>
+<meta name="claude:search" content="A playable demo of Dodo, a small red, blue and yellow desktop bird who fetches files. Send him for something, switch the pretend document so he goes looking on his own, start a live session to fill his nest, undo a refusal, or play every one of his animations. Shown as a mock desktop with a document window on the left and the bird on his perch at the right edge.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* Layout: a faux desktop fills the viewport; the creature overlay (canvas + card + bubbles) floats over it,
+   using the right edge as its road exactly as the Windows build does. */
+:root {
+  --wall-a: #cfdcf3; --wall-b: #e6edf9; --wall-c: #f4f7fd;
+  --win: #ffffff; --win-fg: #17233f; --win-dim: #5e6b86; --win-bar: #eef2fa; --win-edge: rgba(23,35,63,0.16);
+  --ctl: rgba(255,255,255,0.86); --ctl-fg: #17233f; --ctl-edge: rgba(23,35,63,0.18); --ctl-accent: #2e72e8;
+  --font-display: "Segoe UI Variable Display", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-body: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --wall-a: #121a2e; --wall-b: #1b2540; --wall-c: #25304f;
+  --win: #18213a; --win-fg: #eaf0fc; --win-dim: #a3b0cc; --win-bar: #202b49; --win-edge: rgba(255,255,255,0.13);
+  --ctl: rgba(24,33,58,0.9); --ctl-fg: #eaf0fc; --ctl-edge: rgba(255,255,255,0.18); --ctl-accent: #8db8ff;
+  color-scheme: dark; } }
+:root[data-theme="dark"] {
+  --wall-a: #121a2e; --wall-b: #1b2540; --wall-c: #25304f;
+  --win: #18213a; --win-fg: #eaf0fc; --win-dim: #a3b0cc; --win-bar: #202b49; --win-edge: rgba(255,255,255,0.13);
+  --ctl: rgba(24,33,58,0.9); --ctl-fg: #eaf0fc; --ctl-edge: rgba(255,255,255,0.18); --ctl-accent: #8db8ff;
+  color-scheme: dark; }
+
+html, body { height: 100%; margin: 0; overflow: hidden; }
+body { background: linear-gradient(160deg, var(--wall-a), var(--wall-b) 55%, var(--wall-c)); color: var(--win-fg); font-family: var(--font-body); }
+#desktop { position: fixed; inset: 0; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 0; }
+
+.window {
+  position: absolute; left: max(16px, env(safe-area-inset-left, 0px)); top: 54px; width: min(620px, calc(100vw - 120px));
+  height: min(62vh, 520px); background: var(--win); color: var(--win-fg); border: 1px solid var(--win-edge); border-radius: 10px;
+  box-shadow: 0 18px 50px rgba(0,0,0,0.25); overflow: hidden; display: flex; flex-direction: column; min-width: 0;
+}
+.titlebar { display: flex; align-items: center; gap: 10px; padding: 8px 12px; background: var(--win-bar); font-size: 12px; color: var(--win-dim); border-bottom: 1px solid var(--win-edge); }
+.titlebar .t { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--win-fg); }
+.titlebar .dots { letter-spacing: 6px; }
+.doc { padding: 22px 26px; overflow: auto; flex: 1; min-width: 0; }
+.doc h1 { font-family: var(--font-display); font-size: 22px; margin: 0 0 12px; text-wrap: balance; }
+.doc p { max-width: 62ch; line-height: 1.55; margin: 0 0 12px; font-size: 14px; }
+.doc p.dim { color: var(--win-dim); font-size: 12.5px; }
+
+.controls {
+  position: fixed; left: max(16px, env(safe-area-inset-left, 0px)); bottom: max(14px, env(safe-area-inset-bottom, 0px)); z-index: 3;
+  display: flex; flex-wrap: wrap; gap: 8px; max-width: calc(100vw - 150px); align-items: center;
+}
+.controls button {
+  font: 600 13px var(--font-body); color: var(--ctl-fg); background: var(--ctl); border: 1px solid var(--ctl-edge); border-radius: 999px;
+  padding: 8px 14px; cursor: pointer; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+}
+.controls button:hover { border-color: var(--ctl-accent); }
+.controls button:focus-visible { outline: 2px solid var(--ctl-accent); outline-offset: 2px; }
+.controls .tally { font-size: 12px; color: var(--ctl-fg); opacity: 0.8; padding: 6px 10px; background: var(--ctl); border: 1px solid var(--ctl-edge); border-radius: 999px; font-variant-numeric: tabular-nums; }
+.intro { position: fixed; top: max(12px, env(safe-area-inset-top, 0px)); left: max(16px, env(safe-area-inset-left, 0px)); right: 90px; z-index: 3; font-size: 12.5px; color: var(--win-fg); opacity: 0.85; display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.intro b { font-family: var(--font-display); font-size: 17px; font-weight: 700; }
+.phases { position: fixed; left: max(16px, env(safe-area-inset-left, 0px)); bottom: calc(max(14px, env(safe-area-inset-bottom, 0px)) + 46px); z-index: 3; max-width: min(620px, calc(100vw - 32px)); display: flex; flex-wrap: wrap; gap: 6px; }
+.phases[hidden] { display: none; }
+.phases button { font: 600 12px var(--font-body); color: var(--ctl-fg); background: var(--ctl); border: 1px solid var(--ctl-edge); border-radius: 8px; padding: 6px 10px; cursor: pointer; }
+.phases button:hover { border-color: var(--ctl-accent); } .phases button:focus-visible { outline: 2px solid var(--ctl-accent); outline-offset: 2px; }
+.controls button[aria-pressed="true"], .controls button[aria-expanded="true"] { background: var(--ctl-accent); color: var(--win); border-color: var(--ctl-accent); }
+.toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: max(60px, calc(env(safe-area-inset-bottom, 0px) + 60px)); z-index: 7; background: var(--ctl); color: var(--ctl-fg); border: 1px solid var(--ctl-edge); border-radius: 10px; padding: 8px 12px; font-size: 13px; opacity: 0; transition: opacity 200ms; pointer-events: none; max-width: calc(100vw - 40px); }
+.toast.show { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { #card, .toast { transition: none; } }
+
+/* ---- overlay styles (same as the Windows build) ---- */
+:root {
+  --panel: rgba(18, 26, 48, 0.96);
+  --panel-edge: rgba(255, 255, 255, 0.10);
+  --ink: #f3f6fd;
+  --ink-dim: rgba(226, 234, 252, 0.68);
+  --accent: #fdc41f;
+  --red: #e8412f;
+  --blue: #2e72e8;
+  --accent-ink: #17233f;
+  --mark: rgba(253, 196, 31, 0.26);
+  --font: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; }
+body { font-family: var(--font); color: var(--ink); -webkit-user-select: none; user-select: none; }
+#stage { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+#stage.hand { cursor: pointer; }
+#stage.grab { cursor: grabbing; }
+.hidden { display: none !important; }
+
+/* the nest, opened: what he found while you worked. Folded away until you look (see behavior.md, rule 1) */
+#shelf { position: fixed; z-index: 4; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.chip { display: flex; align-items: center; gap: 8px; max-width: 250px; background: var(--panel); border: 1px solid var(--panel-edge);
+  border-radius: 10px; padding: 6px 6px 6px 8px; font-size: 12.5px; color: var(--ink); cursor: pointer;
+  filter: drop-shadow(0 4px 10px rgba(0,0,0,0.3)); animation: chipIn 320ms cubic-bezier(.2,1.4,.3,1); }
+.chip:hover { border-color: rgba(253,196,31,0.6); }
+.chip .cx { flex: none; font-size: 9.5px; font-weight: 700; letter-spacing: .04em; color: var(--accent-ink); background: var(--accent); border-radius: 4px; padding: 2px 4px; }
+.shelf-head { font-size: 10.5px; letter-spacing: .05em; text-transform: uppercase; color: var(--ink-dim); background: var(--panel); border-radius: 999px; padding: 3px 9px; }
+.chip.red .cx { background: var(--red); color: #fff; }
+.chip.blue .cx { background: var(--blue); color: #fff; }
+.chip .nm { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chip .x { flex: none; width: 20px; height: 20px; border: 0; border-radius: 6px; background: transparent; color: var(--ink-dim); font: inherit; font-size: 14px; line-height: 1; cursor: pointer; }
+.chip .x:hover { background: rgba(255,255,255,0.1); color: var(--ink); }
+@keyframes chipIn { from { transform: translateX(24px) scale(0.6); opacity: 0; } to { transform: none; opacity: 1; } }
+
+/* speech bubbles */
+.bubble { position: fixed; z-index: 5; filter: drop-shadow(0 6px 14px rgba(0,0,0,0.35)); }
+.bubble-body {
+  background: var(--panel); border: 1px solid var(--panel-edge); color: var(--ink);
+  border-radius: 14px; padding: 10px 14px; font-size: 13px; line-height: 1.4; max-width: 260px; position: relative;
+}
+.bubble-body::after {
+  content: ""; position: absolute; right: -8px; top: 50%; margin-top: -8px;
+  border-left: 9px solid var(--panel); border-top: 8px solid transparent; border-bottom: 8px solid transparent;
+}
+.bubble .dim { color: var(--ink-dim); font-size: 12px; }
+.bubble input {
+  width: 240px; background: rgba(255,255,255,0.07); color: var(--ink); border: 1px solid rgba(255,255,255,0.14);
+  border-radius: 8px; padding: 7px 10px; font: 14px var(--font); outline: none;
+}
+.bubble input:focus { border-color: var(--accent); }
+.bubble .hint { color: var(--ink-dim); font-size: 11px; margin-top: 6px; }
+
+.pill {
+  position: fixed; z-index: 4; background: var(--panel); border: 1px solid var(--panel-edge); color: var(--ink-dim);
+  font-size: 11px; padding: 4px 9px; border-radius: 999px; pointer-events: none; white-space: nowrap;
+  filter: drop-shadow(0 4px 10px rgba(0,0,0,0.3));
+}
+
+/* preview card */
+#card {
+  position: fixed; z-index: 6; width: 340px; background: var(--panel); border: 1px solid var(--panel-edge);
+  border-radius: 16px; padding: 14px 16px 10px; cursor: pointer; overflow: hidden;
+  box-shadow: 0 14px 40px rgba(0,0,0,0.45), 0 0 0 1px rgba(0,0,0,0.3);
+  transform-origin: right center; transform: scale(0.2); opacity: 0;
+  transition: transform 420ms cubic-bezier(.2,1.4,.3,1), opacity 220ms ease;
+}
+#card.in { transform: scale(1); opacity: 1; }
+#card.out { transition: transform 260ms cubic-bezier(.6,0,.9,.4), opacity 200ms ease; transform: scale(0.15); opacity: 0; }
+#card.fly { transition: transform 520ms cubic-bezier(.5,0,.2,1), opacity 380ms ease; transform: translate(-220px, -40px) scale(0.3); opacity: 0; }
+#card:hover { border-color: rgba(253,196,31,0.55); }
+.card-head { display: flex; gap: 12px; align-items: center; margin-bottom: 10px; }
+.ext {
+  flex: none; width: 44px; height: 44px; border-radius: 10px; background: var(--accent); color: var(--accent-ink);
+  font-weight: 700; font-size: 11px; letter-spacing: 0.04em; display: flex; align-items: center; justify-content: center;
+}
+.card-title { min-width: 0; }
+.name { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.meta { font-size: 12px; color: var(--ink-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+.reason { font-size: 12.5px; color: var(--accent); margin-bottom: 8px; font-style: italic; }
+.snippet { font-size: 13px; line-height: 1.45; color: rgba(236,241,253,0.92); max-height: 7.3em; overflow: hidden; -webkit-user-select: text; user-select: text; }
+.snippet mark { background: var(--mark); color: var(--ink); border-radius: 3px; padding: 0 2px; }
+.terms { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 10px; }
+.terms span { font-size: 11px; color: var(--ink-dim); border: 1px solid rgba(255,255,255,0.12); border-radius: 999px; padding: 2px 8px; }
+.card-foot { margin-top: 10px; font-size: 11px; color: var(--ink-dim); display: flex; gap: 6px; flex-wrap: wrap; }
+.card-foot { align-items: center; }
+.card-foot .sep { opacity: 0.5; }
+.answers { margin-left: auto; display: flex; gap: 6px; }
+.retry { font: inherit; font-size: 11px; color: var(--ink); background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.16); border-radius: 999px; padding: 3px 10px; cursor: pointer; }
+.undo { display: block; width: 100%; margin-top: 10px; text-align: left; font: inherit; font-size: 12px; color: var(--ink); background: rgba(46,114,232,0.22); border: 1px solid rgba(141,184,255,0.35); border-radius: 9px; padding: 6px 10px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.undo:hover { background: rgba(46,114,232,0.4); }
+.pill.act { pointer-events: auto; font-size: 12px; color: var(--ink); padding: 5px 6px 5px 11px; }
+.pill.act button { margin-left: 9px; font: inherit; font-weight: 600; color: var(--accent-ink); background: var(--accent); border: 0; border-radius: 999px; padding: 3px 10px; cursor: pointer; }
+.retry:hover { background: rgba(253,196,31,0.18); border-color: var(--accent); }
+.timer { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: rgba(255,255,255,0.06); }
+.timer-fill { height: 100%; width: 100%; background: var(--accent); transform-origin: left; transform: scaleX(1); }
+#card.counting .timer-fill { transition: transform var(--present-ms, 14000ms) linear; transform: scaleX(0); }
+#card.paused .timer-fill { transition: none; }
+
+#hello { pointer-events: none; }
+
+/* file preview at the top of the card; hovering it opens the card wide for a closer look */
+#card { transition: transform 420ms cubic-bezier(.2,1.4,.3,1), opacity 220ms ease, width 260ms ease; }
+#card.wide { width: 560px; }
+.preview {
+  margin: -14px -16px 12px; height: 168px; position: relative; overflow: hidden; border-radius: 16px 16px 0 0;
+  background: repeating-conic-gradient(rgba(255,255,255,0.05) 0% 25%, transparent 0% 50%) 0 0 / 16px 16px, rgba(0,0,0,0.25);
+  display: flex; align-items: center; justify-content: center; transition: height 260ms ease; cursor: zoom-in;
+}
+#card.wide .preview { height: 380px; cursor: pointer; }
+.preview img { max-width: 100%; max-height: 100%; object-fit: contain; display: block; opacity: 0; transition: opacity 240ms ease; }
+.preview img.loaded { opacity: 1; }
+.preview.page img { background: #fff; box-shadow: 0 2px 10px rgba(0,0,0,0.4); max-height: calc(100% - 16px); max-width: calc(100% - 24px); }
+.preview.loading::after { content: ""; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, rgba(255,255,255,0.07) 50%, transparent 70%); background-size: 200% 100%; animation: shimmer 1.1s linear infinite; }
+@keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+.preview-note { position: absolute; bottom: 8px; left: 12px; font-size: 11px; color: var(--ink-dim); }
+#card.has-preview .snippet { max-height: 4.4em; }
+#card.wide .snippet { max-height: 8.8em; }
+@media (prefers-reduced-motion: reduce) { #card, .preview, .preview img { transition: none; } .preview.loading::after { animation: none; } }
+
+#stage { pointer-events: none; z-index: 2; }
+#stage.live { pointer-events: auto; }
+html { background: var(--wall-b); }
+body { background: linear-gradient(160deg, var(--wall-a), var(--wall-b) 55%, var(--wall-c)); }
+</style>
+</head>
+<body>
+<div id="desktop">
+  <div class="intro"><b>Dodo</b><span>He flies off for the file you were about to go looking for, and waits until you look.</span></div>
+  <div class="window" id="docwin">
+    <div class="titlebar"><span class="t" id="doctitle"></span><span class="dots">–▢✕</span></div>
+    <div class="doc" id="docbody"></div>
+  </div>
+  <div class="phases" id="phases" hidden></div>
+  <div class="controls">
+    <button id="btnAsk" type="button">Send him for something</button>
+    <button id="btnSwitch" type="button">Switch document</button>
+    <button id="btnLive" type="button" aria-pressed="false">Live session</button>
+    <button id="btnPhases" type="button" aria-expanded="false" aria-controls="phases">See every animation</button>
+    <span class="tally" id="tally">On his own: nothing yet</span>
+  </div>
+  <div class="toast" id="toast"></div>
+</div>
+
+<canvas id="stage"></canvas>
+<div id="hello" class="bubble hidden">
+  <div class="bubble-body">Click me to send me for something.<br><span class="dim">Drag me to move my spot. On Windows, right-click for settings.</span></div>
+</div>
+
+<div id="ask" class="bubble hidden">
+  <div class="bubble-body">
+    <input id="askInput" type="text" placeholder="What should I fetch?" autocomplete="off" spellcheck="false">
+    <div class="hint">Enter to send · Esc to cancel</div>
+  </div>
+</div>
+
+<div id="status" class="pill hidden"></div>
+
+<div id="shelf" class="hidden"></div>
+
+<div id="card" class="hidden">
+  <div id="cardPreview" class="preview hidden"><img id="cardImg" alt=""><div id="cardPreviewNote" class="preview-note hidden"></div></div>
+  <div class="card-head">
+    <div id="cardIcon" class="ext">TXT</div>
+    <div class="card-title">
+      <div id="cardName" class="name">file.txt</div>
+      <div id="cardMeta" class="meta">Documents · 3d ago</div>
+    </div>
+  </div>
+  <div id="cardReason" class="reason hidden"></div>
+  <div id="cardSnippet" class="snippet"></div>
+  <div id="cardTerms" class="terms"></div>
+  <button id="cardUndo" class="undo hidden" type="button"></button>
+  <div class="card-foot">
+    <span>click to open</span><span class="sep">·</span><span>right-click to show in folder</span>
+    <span class="answers"><button id="cardNo" class="retry hidden" type="button">No thanks</button><button id="cardRetry" class="retry" type="button">Not this one</button></span>
+  </div>
+  <div class="timer"><div id="cardTimer" class="timer-fill"></div></div>
+</div>
+
+<script>
+/* Tokenizer shared by the indexer, the query builder and the web demo (UMD). */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.Tokenize = factory();
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+  const STOP = new Set(('a an the and or but if then else of to in on at by for with from as is are was were be been being this that these those it its i me my we our you your he she they them his her their what which who whom whose when where why how all any both each few more most other some such no nor not only own same so than too very can will just do does did doing have has had having into over under again further once here there about above below up down out off also may might must shall should would could get got let lets im ive dont cant wont'
+    + ' www http https com net org html htm doc docx pdf pptx xlsx txt md rtf file files new untitled copy page pages ok yes').split(/\s+/));
+
+  function stem(w) {
+    if (w.length <= 3) return w;
+    if (w.endsWith('ies') && w.length > 4) return w.slice(0, -3) + 'y';
+    if (w.endsWith('sses')) return w.slice(0, -2);
+    if (w.endsWith('ing') && w.length > 5) return w.slice(0, -3);
+    if (w.endsWith('ed') && w.length > 4) return w.slice(0, -2);
+    if (w.endsWith('s') && !w.endsWith('ss') && !w.endsWith('us') && w.length > 3) return w.slice(0, -1);
+    return w;
+  }
+
+  /* Split text into stemmed tokens. Handles camelCase, snake_case, kebab-case and unicode letters. */
+  function tokenize(text) {
+    if (!text) return [];
+    const s = String(text)
+      .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+      .toLowerCase()
+      .replace(/[’']/g, '');
+    const parts = s.split(/[^\p{L}\p{N}]+/u);
+    const out = [];
+    for (let w of parts) {
+      if (!w || w.length < 2) continue;
+      if (STOP.has(w)) continue;
+      if (/^\d+$/.test(w) && (w.length < 2 || w.length > 6)) continue;
+      w = stem(w);
+      if (w.length < 2 || STOP.has(w)) continue;
+      out.push(w);
+    }
+    return out;
+  }
+
+  function termFreq(tokens) { const tf = Object.create(null); for (const t of tokens) tf[t] = (tf[t] || 0) + 1; return tf; }
+
+  return { tokenize, termFreq, stem, STOP };
+});
+
+/* BM25 ranking with filename/recency boosts, query building, and passage selection.
+   UMD so the web demo can run the same scoring over a fake corpus.
+   index shape: { docs: Map|Array of doc, df: Map, avgLen: number } where doc = { path, name, ext, dir, mtime, len, tf, ntf } */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./tokenize'));
+  else root.Search = factory(root.Tokenize);
+})(typeof self !== 'undefined' ? self : this, function (Tokenize) {
+  'use strict';
+  const K1 = 1.2, B = 0.75;
+
+  /* parts: [{ text, weight }] → { terms: {stem: weight}, words: {stem: originalWord}, display } */
+  function buildQuery(parts) {
+    const terms = Object.create(null), words = Object.create(null); const display = [];
+    for (const part of parts) {
+      if (!part || !part.text) continue;
+      const raw = String(part.text).replace(/([a-z0-9])([A-Z])/g, '$1 $2').split(/[^\p{L}\p{N}']+/u).filter(Boolean);
+      for (const w of raw) {
+        const toks = Tokenize.tokenize(w);
+        for (const t of toks) {
+          const wt = part.weight == null ? 1 : part.weight;
+          terms[t] = Math.max(terms[t] || 0, wt);
+          if (!words[t]) words[t] = w.replace(/^'+|'+$/g, '').toLowerCase();
+        }
+      }
+      display.push(String(part.text).trim());
+    }
+    return { terms, words, display: display.join(' · ') };
+  }
+
+  function docsOf(index) { return index.docs instanceof Map ? index.docs.values() : index.docs; }
+  function countDocs(index) { return index.docs instanceof Map ? index.docs.size : index.docs.length; }
+  function idf(index, N, t) { const df = index.df.get ? (index.df.get(t) || 0) : (index.df[t] || 0); return Math.log(1 + (N - df + 0.5) / (df + 0.5)); }
+
+  /* opts: { exclude:Set|Array, currentTitle, limit, now } */
+  function rank(index, terms, opts) {
+    opts = opts || {};
+    const N = countDocs(index); if (!N) return [];
+    const exclude = new Set((opts.exclude || []).map((p) => String(p).toLowerCase()));
+    const title = (opts.currentTitle || '').toLowerCase();
+    const now = opts.now || Date.now();
+    const qterms = Object.keys(terms); if (!qterms.length) return [];
+    const idfs = Object.create(null); let totalW = 0;
+    for (const t of qterms) { idfs[t] = idf(index, N, t); totalW += terms[t] * idfs[t]; }
+    const out = [];
+    for (const d of docsOf(index)) {
+      if (exclude.has(d.path.toLowerCase())) continue;
+      const base = d.name.toLowerCase().replace(/\.[^.]+$/, '');
+      if (title && base.length >= 5 && title.includes(base)) continue; // the document that's already open
+      let score = 0, matchedW = 0; const matched = [];
+      const norm = K1 * (1 - B + B * (d.len / index.avgLen));
+      for (const t of qterms) {
+        const tf = d.tf[t] || 0; const ntf = d.ntf ? (d.ntf[t] || 0) : 0;
+        if (!tf && !ntf) continue;
+        const w = terms[t] * idfs[t];
+        if (tf) score += w * (tf * (K1 + 1)) / (tf + norm);
+        if (ntf) score += w * 1.6; // filename / parent folder match
+        matchedW += w; matched.push(t);
+      }
+      if (score <= 0) continue;
+      const ageDays = Math.max(0, (now - (d.mtime || 0)) / 86400000);
+      score *= 1 + 0.3 * Math.exp(-ageDays / 45);
+      out.push({ doc: d, score, matched, coverage: totalW ? matchedW / totalW : 0 });
+    }
+    out.sort((a, b) => b.score - a.score);
+    return out.slice(0, opts.limit || 8);
+  }
+
+  /* Pick the ~len-char window of text with the most query-term hits. words: {stem: original}. */
+  function bestPassage(text, terms, words, len) {
+    len = len || 300;
+    const clean = String(text || '').replace(/\s+/g, ' ').trim();
+    if (!clean) return '';
+    const stems = Object.keys(terms); if (!stems.length) return clean.slice(0, len);
+    const hits = []; const re = /[\p{L}\p{N}']+/gu; let m;
+    while ((m = re.exec(clean))) {
+      const tok = Tokenize.tokenize(m[0]); if (!tok.length) continue;
+      const s = tok[0]; const orig = m[0].toLowerCase();
+      for (const t of stems) { if (s === t || (words && words[t] && orig.startsWith(words[t].slice(0, Math.max(3, words[t].length - 1))))) { hits.push({ pos: m.index, term: t, w: terms[t] }); break; } }
+      if (hits.length > 4000) break;
+    }
+    if (!hits.length) return clean.slice(0, len) + (clean.length > len ? '…' : '');
+    let best = { start: 0, score: -1 };
+    for (let i = 0; i < hits.length; i++) {
+      const start = Math.max(0, hits[i].pos - Math.floor(len * 0.25)); const end = start + len;
+      const seen = new Set(); let score = 0;
+      for (let j = i; j < hits.length && hits[j].pos < end; j++) { if (!seen.has(hits[j].term)) { seen.add(hits[j].term); score += hits[j].w * 2; } else score += hits[j].w * 0.3; }
+      if (score > best.score) best = { start, score };
+    }
+    let start = best.start, end = Math.min(clean.length, start + len);
+    if (start > 0) { const sp = clean.indexOf(' ', start); if (sp > 0 && sp - start < 30) start = sp + 1; }
+    if (end < clean.length) { const sp = clean.lastIndexOf(' ', end); if (sp > start + len * 0.6) end = sp; }
+    return (start > 0 ? '…' : '') + clean.slice(start, end) + (end < clean.length ? '…' : '');
+  }
+
+  return { buildQuery, rank, bestPassage, idf };
+});
+
+/* Dodo — the bird, drawn with canvas primitives.
+   Shared between the Electron renderer, the web demo and tools/make-icons.js (UMD).
+   Local coordinates: origin = between his feet, +y = toward the feet, +x = the way he faces.
+   Every shape is original to this project; there are no image assets behind him. */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.Creature = factory();
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+
+  const C = {
+    line: '#17233F',
+    blue: '#2E72E8', blueDark: '#1D52B4', blueLight: '#8DB8FF',
+    red: '#E8412F', redDark: '#B62B1D',
+    yellow: '#FDC41F', yellowDark: '#DE9C06', yellowLight: '#FFE38A',
+    white: '#FFFFFF', face: '#FFF4DF', eye: '#FFFFFF', pupil: '#17233F', mouth: '#8A5A00',
+    paper: '#FFFFFF', paperLine: '#AEB8CB', paperEdge: '#5E6B86', paperFold: '#E3E9F4',
+    perch: '#F7F9FD', perchEdge: '#17233F', straw: '#E9C77B', strawDark: '#A97F33',
+    live: '#2FBF71', shadow: 'rgba(10,20,45,0.20)'
+  };
+
+  function ellipse(ctx, x, y, rx, ry, fill, stroke, lw, rot) {
+    ctx.beginPath(); ctx.ellipse(x, y, rx, ry, rot || 0, 0, Math.PI * 2);
+    if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+    if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw || 2; ctx.stroke(); }
+  }
+  function rrect(ctx, x, y, w, h, r, fill, stroke, lw) {
+    ctx.beginPath(); ctx.roundRect(x, y, w, h, r);
+    if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+    if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw || 1.5; ctx.stroke(); }
+  }
+  /* pts: [[x,y] | [cx,cy,x,y] | [c1x,c1y,c2x,c2y,x,y], …] */
+  function path(ctx, pts, close) {
+    ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]);
+    for (let i = 1; i < pts.length; i++) { const p = pts[i]; if (p.length === 2) ctx.lineTo(p[0], p[1]); else if (p.length === 4) ctx.quadraticCurveTo(p[0], p[1], p[2], p[3]); else ctx.bezierCurveTo(p[0], p[1], p[2], p[3], p[4], p[5]); }
+    if (close) ctx.closePath();
+  }
+  function shape(ctx, pts, fill, lw) { ctx.lineJoin = 'round'; ctx.lineCap = 'round'; path(ctx, pts, true); ctx.fillStyle = fill; ctx.fill(); if (lw !== 0) { ctx.strokeStyle = C.line; ctx.lineWidth = lw || 2; ctx.stroke(); } }
+
+  /* A sheet of paper, origin = the top edge where he grips it. */
+  function drawPaper(ctx, x, y, angle, scale) {
+    ctx.save(); ctx.translate(x, y); ctx.rotate(angle || 0); ctx.scale(scale || 1, scale || 1);
+    rrect(ctx, -10, -3, 20, 26, 2.5, C.paper, C.paperEdge, 1.5);
+    ctx.lineWidth = 1.7; ctx.lineCap = 'round';
+    [[C.blue, 5], [C.paperLine, 6], [C.paperLine, 6], [C.paperLine, 1]].forEach(([col, to], i) => { const yy = 4.5 + i * 4.6; ctx.strokeStyle = col; ctx.beginPath(); ctx.moveTo(-6, yy); ctx.lineTo(to, yy); ctx.stroke(); });
+    ctx.beginPath(); ctx.moveTo(4, 23); ctx.lineTo(10, 17); ctx.lineTo(4, 17); ctx.closePath(); ctx.fillStyle = C.paperFold; ctx.fill(); ctx.strokeStyle = C.paperEdge; ctx.lineWidth = 1; ctx.stroke();
+    ctx.restore();
+  }
+
+  const WING = [[4, 3], [1, -7, -9, -7.5], [-19, -8, -23, -2], [-24, 3, -18, 4], [-15, 8, -10, 6.5], [-3, 9, 4, 3]];
+  /* a shape in one colour with a white tip */
+  function tipped(ctx, pts, fill, tx, ty, r) {
+    path(ctx, pts, true); ctx.fillStyle = fill; ctx.fill();
+    ctx.save(); path(ctx, pts, true); ctx.clip(); ellipse(ctx, tx, ty, r, r + 2, C.white, null); ctx.restore();
+    path(ctx, pts, true); ctx.strokeStyle = C.line; ctx.lineWidth = 2; ctx.lineJoin = 'round'; ctx.stroke();
+  }
+  /* One wing, hinged at the shoulder: comically small, which is the joke. lift: -1 (down) … 1 (up); null = folded. */
+  function wing(ctx, x, y, lift, far) {
+    ctx.save(); ctx.translate(x, y);
+    const main = far ? C.redDark : C.red, dark = far ? '#8E2015' : C.redDark;
+    if (lift == null) {
+      tipped(ctx, [[6, -5], [9, 5, -2, 7], [-9, 9, -15, 4], [-12, 2, -13, 0], [-10, -8, 6, -5]], main, -15.5, 3, 7);
+      ctx.strokeStyle = dark; ctx.lineWidth = 1.6; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(-7, 3); ctx.quadraticCurveTo(-3, 4, 1, 2); ctx.stroke();
+    } else {
+      ctx.rotate(lift * 0.95 + 0.1);
+      tipped(ctx, WING, main, -23, -1, 8.5);
+      ctx.strokeStyle = dark; ctx.lineWidth = 1.5; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(-12, 0); ctx.lineTo(-6, -1); ctx.moveTo(-10, 3.4); ctx.lineTo(-4, 2.4); ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  /* The tail: three tall, full plumes, origin at the rump. */
+  function tail(ctx) {
+    shape(ctx, [[4, 7], [-9, 9, -14, 1], [-17, -6, -10, -7], [-3, -7, 4, -1]], C.yellow);
+    shape(ctx, [[6, 3], [-8, 0, -12, -12], [-14, -21, -7, -20], [0, -19, 1, -11], [2, -5, 8, -3]], C.yellow);
+    shape(ctx, [[8, 0], [-1, -7, -1, -17], [-1, -26, 5, -24], [11, -22, 10, -13], [9, -6, 12, -3]], C.yellowLight);
+  }
+  /* the same tail from behind: a fan */
+  function tailFan(ctx) {
+    const leaf = [[-3.5, 5], [-7, -6, -5.5, -13], [-4, -20, 0, -20], [4, -20, 5.5, -13], [7, -6, 3.5, 5]];
+    for (const a of [-0.72, 0.72]) { ctx.save(); ctx.rotate(a); shape(ctx, leaf, C.yellow); ctx.restore(); }
+    shape(ctx, leaf, C.yellowLight);
+  }
+
+  function foot(ctx, x, y, dark) {
+    const p = () => { ctx.beginPath(); ctx.moveTo(x - 1, y - 8); ctx.lineTo(x, y - 1.8); ctx.moveTo(x - 3.4, y - 1.6); ctx.lineTo(x + 6, y - 1.6); };
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    p(); ctx.strokeStyle = C.line; ctx.lineWidth = 6.4; ctx.stroke();
+    p(); ctx.strokeStyle = dark ? C.yellowDark : C.yellow; ctx.lineWidth = 3.2; ctx.stroke();
+  }
+  /* in the air his legs trail behind, toes back */
+  function trailingLeg(ctx, x, y, dark) {
+    const p = () => { ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - 9, y + 4.5); ctx.lineTo(x - 14, y + 3); };
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    p(); ctx.strokeStyle = C.line; ctx.lineWidth = 6.4; ctx.stroke();
+    p(); ctx.strokeStyle = dark ? C.yellowDark : C.yellow; ctx.lineWidth = 3.2; ctx.stroke();
+  }
+
+  // ---------- how he moves ----------
+  /* Every phase is a set of targets for the same few joints; the host eases him from one to the next, so nothing snaps.
+       drop  body settled onto the legs      hop   feet off the perch        lean  whole body, + = forward
+       hx,hy head and neck                   tilt  head, + = beak down       tail  + = up
+       spread/lift  wings out, and up/down   lid   0 open … 1 shut           look/gaze  pupils
+       beak  open                            shake side to side              smile, brow, air (legs trail), zzz, ask, book
+     pt = seconds in this phase, t = running clock, x = { flap, nod }. Two rules from docs/behavior.md live here:
+     `wait` only breathes, and anything that moves a lot is something you asked for or just did. */
+  const REST = { drop: 0, hop: 0, lean: 0, hx: 0, hy: 0, tilt: 0, tail: 0, spread: 0, lift: 0, lid: 0, look: 0, gaze: 0.3, beak: 0, shake: 0, smile: 0, brow: 0, air: 0, zzz: 0, ask: 0, book: 0 };
+  const fade = (pt, d) => Math.max(0, 1 - pt / d);
+  const sin = Math.sin;
+  const PHASES = {
+    rest:   { label: 'Resting', k: 10, f: (pt, t) => ({ drop: 3.5, hy: sin(t * 1.9) * 0.45, tail: sin(t * 0.9) * 0.04 }) },
+    doze:   { label: 'Dozing', k: 3, f: (pt, t) => ({ drop: 5, hx: -3, hy: 8 + sin(t * 1.1) * 0.9, tilt: 0.34, lid: 1, tail: -0.12, zzz: 1 }) },
+    peer:   { label: 'Looking around', once: 2600, k: 9, f: (pt, t) => { const a = pt < 1.2 ? -1 : 1; return { drop: 2, hx: a * 1.5, hy: -1.5, tilt: a * 0.12, look: a }; } },
+    preen:  { label: 'Preening', once: 2800, k: 9, f: (pt, t) => { const on = pt < 2.2 ? 1 : 0; return { drop: 3.5, hx: -5 * on, hy: 7 * on, tilt: on * (1.0 + sin(pt * 17) * 0.09), lid: 0.7 * on, spread: 0, tail: sin(pt * 6) * 0.05 }; } },
+    ruffle: { label: 'Ruffling his feathers', once: 950, k: 30, f: (pt, t) => { const e = fade(pt, 0.85); return { drop: 2, shake: sin(pt * 44) * 1.9 * e, spread: e > 0.25 ? 0.6 : 0, lift: -0.35 + sin(pt * 40) * 0.2, tail: sin(pt * 38) * 0.2 * e, hy: -1.5 * e, lid: 0.6 * e }; } },
+    perk:   { label: 'Perking up', once: 800, k: 20, f: (pt, t) => { const e = fade(pt, 0.8); return { hy: -4 * e, spread: e > 0.3 ? 1 : 0, lift: 0.75, tail: 0.35 * e }; } },
+    listen: { label: 'Listening', k: 12, f: (pt, t, x) => ({ hx: 3, hy: -1 + (x.nod || 0) * 3, tilt: -0.05 + sin(pt * 1.5) * 0.12 + (x.nod || 0) * 0.14, lean: 0.06, tail: 0.12 + sin(t * 3) * 0.05, look: 0.5 }) },
+    crouch: { label: 'Taking off', k: 34, f: () => ({ drop: 6, hx: 3, hy: 4, lean: 0.14, spread: 1, lift: 0.8, tail: -0.18, gaze: -0.4 }) },
+    fly:    { label: 'Flying', k: 60, f: (pt, t, x) => ({ hx: 2, hy: 2, spread: 1, lift: sin(x.flap || 0), tail: sin((x.flap || 0) * 0.5) * 0.08, air: 1 }) },
+    land:   { label: 'Landing', once: 420, k: 24, f: (pt, t) => { const e = fade(pt, 0.42); return { drop: 6 * e, lean: -0.16 * e, spread: e > 0.2 ? 1 : 0, lift: 0.9 * e + sin(pt * 30) * 0.25, tail: 0.3 * e, hy: 2 * e }; } },
+    wait:   { label: 'Waiting for you to look', k: 8, f: (pt, t) => ({ hy: sin(t * 1.6) * 0.4 }) },
+    offer:  { label: 'Offering the file', k: 18, f: (pt, t) => { const n = fade(pt, 0.7); return { hx: 4, hy: -2 + Math.abs(sin(pt * 9)) * 3 * n, lean: 0.07, tilt: -0.05 + sin(pt * 9) * 0.16 * n, tail: 0.08 + sin(t * 5) * 0.07 }; } },
+    happy:  { label: 'You kept it', once: 1100, k: 40, f: (pt, t) => ({ hop: Math.abs(sin(pt * 8.5)) * 6.5, hy: -1, spread: 1, lift: 0.2 + sin(pt * 17) * 0.65, tail: sin(pt * 17) * 0.22, smile: 1, beak: 0.6 }) },
+    okay:   { label: 'Turned down', once: 1000, k: 20, f: (pt, t) => { if (pt < 0.5) return { drop: 2, hx: 1, hy: 5, tilt: 0.3, lid: 0.5, tail: -0.14 }; const e = fade(pt - 0.5, 0.45); return { drop: 2, shake: sin(pt * 44) * 1.5 * e, tail: sin(pt * 38) * 0.14 * e }; } },
+    shrug:  { label: 'Nothing found', once: 2200, k: 22, f: (pt, t) => { const e = fade(pt, 1.1); return { hx: sin(pt * 11) * 2.6 * e, tilt: sin(pt * 11) * 0.12 * e, hy: -1, spread: pt < 1.5 ? 1 : 0, lift: 0.42, brow: 1, ask: 1 }; } },
+    read:   { label: 'Reading your folders', k: 14, f: (pt, t) => { const u = (pt % 1.5) / 1.5, line = Math.floor(pt / 1.5) % 4; return { drop: 3.5, hx: 1, hy: 3 + line * 0.6, tilt: 0.24 + line * 0.03, look: u < 0.86 ? -1 + (u / 0.86) * 2 : 1 - ((u - 0.86) / 0.14) * 2, gaze: 1.3, book: 1 }; } },
+    lay:    { label: 'Putting a find in the nest', once: 900, k: 26, f: (pt, t) => (pt < 0.5 ? { drop: 6, shake: sin(pt * 42) * 1.1, tail: 0.32, lid: 0.55, hy: 1 } : { drop: 3, tail: sin(pt * 26) * 0.16, hy: -1 }) },
+    drag:   { label: 'Being moved', k: 30, f: (pt, t) => ({ hop: 5 + sin(t * 9) * 1.5, spread: 1, lift: sin(t * 26), hy: -3, gaze: 1.2, beak: 0.5, tail: sin(t * 13) * 0.1 }) },
+    oops:   { label: 'Undo: going back for the last one', once: 420, k: 30, f: (pt) => ({ hx: -4, hy: -3, tilt: -0.3, lean: -0.08, spread: pt < 0.3 ? 0.6 : 0, lift: 0.3, brow: 1, beak: 1, gaze: -0.5 }) }
+  };
+  function target(phase, pt, t, x) { return Object.assign({}, REST, (PHASES[phase] || PHASES.rest).f(pt, t, x || {})); }
+  /* move `rig` toward the phase's targets; dt in seconds. Returns rig (created when missing). */
+  function ease(rig, phase, pt, t, dt, x) {
+    const to = target(phase, pt, t, x); if (!rig) return to;
+    const a = 1 - Math.exp(-dt * (PHASES[phase] || PHASES.rest).k);
+    for (const k in to) rig[k] += (to[k] - rig[k]) * a;
+    return rig;
+  }
+
+  const BEAK = [[14.5, -49], [23, -50.5, 28, -48], [38, -50, 40.5, -41.5], [42, -35, 37.5, -29.5], [35.5, -34.5, 31, -37], [22, -39.5, 14.5, -39]];
+  /* p: { facing:+1|-1, rig (from ease) or pose (a phase name, for stills), pt, flap, carrying, blink:0..1, squash, lookDir:-1..1, t } */
+  function drawBird(ctx, p) {
+    const facing = p.facing || 1, squash = p.squash == null ? 1 : p.squash, t = p.t || 0;
+    const r = p.rig || target(p.pose || 'rest', p.pt == null ? 0.18 : p.pt, t, { flap: p.flap });
+    const hx = r.hx, hy = r.hy, out = r.spread > 0.35, air = r.air > 0.5, grow = 0.55 + 0.45 * Math.min(1, r.spread);
+    const lid = Math.min(1, Math.max(p.blink || 0, r.lid)), look = Math.max(-1, Math.min(1, (p.lookDir || 0) + r.look));
+
+    ctx.save();
+    ctx.scale(facing * (2 - squash), squash);
+    ctx.translate(r.shake, -r.hop);
+
+    if (air) { trailingLeg(ctx, -7, -9, true); trailingLeg(ctx, -2, -7); }
+    else { foot(ctx, -7, r.hop * 0.4, true); foot(ctx, 3, r.hop * 0.4); }
+
+    ctx.translate(0, r.drop); ctx.translate(0, -8); ctx.rotate(r.lean); ctx.translate(0, 8);
+    if (out) { ctx.save(); ctx.translate(-4, -27); ctx.scale(grow, grow); wing(ctx, 0, 0, r.lift, true); ctx.restore(); }
+    ctx.save(); ctx.translate(-16, -25); ctx.rotate(r.tail); tail(ctx); ctx.restore();
+
+    // body and head: one silhouette, so the neck stretches when the head moves
+    const body = [[17.5, -21], [17, -7, 1, -7], [-19, -7, -21, -22], [-21, -34, -8, -35], [-2.5, -35.5, -2 + hx, -43 + hy], [-1 + hx, -55 + hy, 9 + hx, -55 + hy], [19 + hx, -55 + hy, 19 + hx, -45 + hy], [18.5 + hx, -38 + hy, 15, -34], [18, -28, 17.5, -21]];
+    ctx.save(); ctx.shadowColor = 'rgba(10,20,45,0.28)'; ctx.shadowBlur = 5; ctx.shadowOffsetY = 1.5; path(ctx, body, true); ctx.fillStyle = C.blue; ctx.fill(); ctx.restore();
+    const headTurn = () => { ctx.translate(9 + hx, -45 + hy); ctx.rotate(r.tilt); ctx.translate(-9, 45); };
+    ctx.save(); path(ctx, body, true); ctx.clip();
+    ellipse(ctx, -5, -4.5, 21, 6, C.blueDark, null);        // underside
+    ellipse(ctx, 13, -16, 10.5, 12, C.blueLight, null);     // chest
+    ctx.save(); headTurn(); ellipse(ctx, 17, -45, 11.5, 11.5, C.face, null); ctx.restore(); // the dodo's bare face
+    ctx.restore();
+    path(ctx, body, true); ctx.strokeStyle = C.line; ctx.lineWidth = 2.2; ctx.lineJoin = 'round'; ctx.stroke();
+
+    if (r.book > 0.5) book(ctx, 27, -9 - r.drop, p.pt || 0);
+    ctx.save(); ctx.translate(-2, -23); if (out) ctx.scale(grow, grow); wing(ctx, 0, 0, out ? r.lift : null, false); ctx.restore();
+
+    ctx.save(); headTurn();
+    // the file hangs from the beak, behind its tip, and stays upright however he holds his head
+    if (p.carrying) { const sway = air ? 0.45 + sin((p.flap || 0) * 0.5) * 0.1 : sin(t * 1.9) * 0.03; drawPaper(ctx, 33, -33.5, sway - r.tilt - r.lean, 1); }
+    // beak: long, deep, with the bulb and hook at the tip
+    const o = r.beak * 4;
+    shape(ctx, [[15, -40], [24, -33.5 + o, 32, -34.5 + o], [27, -40 + o * 0.4, 16, -42]], C.yellowDark, 1.8);
+    path(ctx, BEAK, true); ctx.fillStyle = C.yellow; ctx.fill();
+    ctx.save(); path(ctx, BEAK, true); ctx.clip(); ellipse(ctx, 40, -37, 6.5, 12, C.red, null, 0, 0.15); ctx.restore();
+    path(ctx, BEAK, true); ctx.strokeStyle = C.line; ctx.lineWidth = 2.1; ctx.lineJoin = 'round'; ctx.stroke();
+    path(ctx, [[18.5, -46.4], [23, -47.2, 27, -45.6]]); ctx.strokeStyle = C.yellowLight; ctx.lineWidth = 2; ctx.lineCap = 'round'; ctx.stroke();
+    ellipse(ctx, 25.5, -42.6, 1.5, 0.9, C.mouth, null, 0, 0.3);
+    // eye
+    const ex = 10.5, ey = -47;
+    ctx.strokeStyle = C.line; ctx.lineCap = 'round';
+    if (r.smile > 0.5) { ctx.lineWidth = 2.2; ctx.beginPath(); ctx.arc(ex, ey + 1.5, 3.6, Math.PI * 1.08, Math.PI * 1.92); ctx.stroke(); }
+    else if (lid > 0.92) { ctx.lineWidth = 2.2; ctx.beginPath(); ctx.arc(ex, ey - 0.8, 3.6, Math.PI * 0.12, Math.PI * 0.88); ctx.stroke(); }
+    else {
+      ctx.save(); ctx.translate(ex, ey); ctx.scale(1, Math.max(0.12, 1 - lid));
+      ellipse(ctx, 0, 0, 4.4, 4.8, C.eye, C.line, 1.7);
+      ellipse(ctx, 0.8 + look * 1.4, r.gaze, 2.4, 2.7, C.pupil, null);
+      ellipse(ctx, 1.6 + look * 1.4, r.gaze - 1.2, 0.9, 0.9, '#fff', null);
+      ctx.restore();
+      if (r.brow > 0.4) { ctx.lineWidth = 1.8; ctx.beginPath(); ctx.moveTo(ex - 5, ey - 6); ctx.lineTo(ex + 3.5, ey - 7.6); ctx.stroke(); }
+    }
+    ctx.restore();
+    ctx.restore();
+
+    const word = (ch, x, y, size, a) => { ctx.save(); ctx.globalAlpha = a; ctx.translate(facing * x, y); ctx.font = 'bold ' + size + 'px "Segoe UI", sans-serif'; ctx.textAlign = 'center'; ctx.lineJoin = 'round'; ctx.strokeStyle = C.line; ctx.lineWidth = size * 0.25; ctx.strokeText(ch, 0, 0); ctx.fillStyle = C.yellow; ctx.fillText(ch, 0, 0); ctx.restore(); };
+    if (r.ask > 0.4) word('?', 26, -62 - sin(t * 4), 16, Math.min(1, r.ask));
+    if (r.zzz > 0.6) for (let i = 0; i < 2; i++) { const u = (t * 0.28 + i * 0.5) % 1; word('z', 18 + u * 14 + i * 2, -52 - u * 20, 8 + u * 4, sin(Math.PI * u) * 0.85); }
+  }
+  /* the little book he reads while he goes through your folders; a page turns every line and a half */
+  function book(ctx, x, y, pt) {
+    ctx.save(); ctx.translate(x, y); ctx.rotate(0.12);
+    shape(ctx, [[-10, -2], [-5, -5, 0, -2], [5, -5, 10, -2], [10, 8], [5, 5, 0, 8], [-5, 5, -10, 8]], C.paper, 1.7);
+    ctx.strokeStyle = C.line; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(0, -2); ctx.lineTo(0, 8); ctx.stroke();
+    ctx.strokeStyle = C.paperLine; ctx.lineWidth = 1.1; ctx.beginPath(); for (const [a, b] of [[-7.5, -2.5], [2.5, 7.5]]) for (const h of [0, 2.6]) { ctx.moveTo(a, h + 0.4); ctx.lineTo(b, h + 0.4); } ctx.stroke();
+    const u = (pt % 3) / 3; if (u > 0.86) { const k = (u - 0.86) / 0.14, w = 10 * Math.cos(k * Math.PI); shape(ctx, [[0, -2], [w * 0.5, -6, w, -3], [w, 6], [w * 0.5, 3, 0, 7]], C.paperFold, 1.2); }
+    ctx.restore();
+  }
+
+  /* Flying straight at you, or straight away: the views for the flight into the screen and back out.
+     Origin = between his feet, like the side view, so the views can be swapped mid-turn.
+     p: { away:bool, flap:phase, carrying, blink, squeeze:0..1 (how edge-on he is mid-turn; 1 = full view), t } */
+  function drawBirdDepth(ctx, p) {
+    const flap = Math.sin(p.flap || 0), t = p.t || 0;
+    ctx.save(); ctx.scale(p.squeeze == null ? 1 : p.squeeze, 1);
+    ctx.translate(0, -flap * 1.6);                          // each beat lifts him a little
+    const side = (dir) => { ctx.save(); ctx.scale(dir, 1); wing(ctx, -13, -27, flap * 0.95 + 0.12, false); ctx.restore(); };
+    // feet, dangling toward you or trailing away
+    const toes = (x) => { const d = () => { ctx.beginPath(); ctx.moveTo(x, -9); ctx.lineTo(x, -3); ctx.moveTo(x - 3.5, -1.8); ctx.lineTo(x, -3.4); ctx.lineTo(x + 3.5, -1.8); };
+      ctx.lineCap = 'round'; ctx.lineJoin = 'round'; d(); ctx.strokeStyle = C.line; ctx.lineWidth = 6; ctx.stroke(); d(); ctx.strokeStyle = p.away ? C.yellowDark : C.yellow; ctx.lineWidth = 3; ctx.stroke(); };
+    side(1); side(-1);
+    toes(-6); toes(6);
+    const body = [[0, -36], [16, -36, 17, -21], [16, -7, 0, -7], [-16, -7, -17, -21], [-16, -36, 0, -36]];
+    ctx.save(); ctx.shadowColor = 'rgba(10,20,45,0.28)'; ctx.shadowBlur = 5; ctx.shadowOffsetY = 1.5; path(ctx, body, true); ctx.fillStyle = C.blue; ctx.fill(); ctx.restore();
+    ctx.save(); path(ctx, body, true); ctx.clip();
+    ellipse(ctx, 0, -4.5, 18, 6, C.blueDark, null);
+    if (!p.away) ellipse(ctx, 0, -17, 10.5, 12, C.blueLight, null);
+    ctx.restore();
+    path(ctx, body, true); ctx.strokeStyle = C.line; ctx.lineWidth = 2.2; ctx.stroke();
+    // head
+    ellipse(ctx, 0, -44, 11.5, 11.5, C.blue, C.line, 2.2);
+    if (p.away) { ctx.save(); ctx.translate(0, -16); ctx.rotate(Math.sin((p.flap || 0) * 0.5) * 0.07); tailFan(ctx); ctx.restore(); }
+    else {
+      ctx.save(); ctx.beginPath(); ctx.ellipse(0, -44, 10.4, 10.4, 0, 0, Math.PI * 2); ctx.clip(); ellipse(ctx, 0, -40, 9.5, 9, C.face, null); ctx.restore();
+      if (p.carrying) drawPaper(ctx, 0, -30, Math.sin((p.flap || 0) * 0.5) * 0.09, 1);
+      for (const d of [-1, 1]) { ctx.save(); ctx.translate(d * 6.4, -47); ctx.scale(1, Math.max(0.1, 1 - (p.blink || 0))); ellipse(ctx, 0, 0, 3.9, 4.4, C.eye, C.line, 1.7); ellipse(ctx, -d * 0.8, 0.6, 2.1, 2.4, C.pupil, null); ellipse(ctx, -d * 0.8 + 0.8, -0.5, 0.8, 0.8, '#fff', null); ctx.restore(); }
+      // the beak, foreshortened: the bulb comes first
+      const bk = [[0, -46.5], [6.5, -46, 7.5, -38], [7.5, -32, 0, -27.5], [-7.5, -32, -7.5, -38], [-6.5, -46, 0, -46.5]];
+      path(ctx, bk, true); ctx.fillStyle = C.yellow; ctx.fill();
+      ctx.save(); path(ctx, bk, true); ctx.clip(); ellipse(ctx, 0, -29, 8, 6.2, C.red, null); ctx.restore();
+      path(ctx, bk, true); ctx.strokeStyle = C.line; ctx.lineWidth = 2.1; ctx.lineJoin = 'round'; ctx.stroke();
+      path(ctx, [[-3.2, -43.5], [-4.6, -41, -4.4, -38]]); ctx.strokeStyle = C.yellowLight; ctx.lineWidth = 1.9; ctx.lineCap = 'round'; ctx.stroke();
+      ellipse(ctx, -2.2, -39, 0.8, 1.1, C.mouth, null); ellipse(ctx, 2.2, -39, 0.8, 1.1, C.mouth, null);
+    }
+    ctx.restore();
+  }
+
+  /* His perch, origin = the top of the ledge at the screen edge. live = the light that says a live session is on. */
+  function drawPerch(ctx, o) {
+    ctx.save();
+    ctx.shadowColor = 'rgba(10,20,45,0.25)'; ctx.shadowBlur = 5; ctx.shadowOffsetY = 1.5;
+    rrect(ctx, -54, 0, 62, 7, 3.5, C.perch, null); ctx.restore();
+    rrect(ctx, -54, 0, 62, 7, 3.5, null, C.perchEdge, 1.8);
+    if (o && o.live) {
+      const a = 0.55 + 0.45 * Math.sin((o.t || 0) * 2.4);
+      ctx.save(); ctx.globalAlpha = 0.3 * a; ellipse(ctx, -48, 3.5, 5.5, 5.5, C.live, null); ctx.restore();
+      ellipse(ctx, -48, 3.5, 2.2, 2.2, C.live, null);
+    }
+  }
+  /* The nest under the perch: one egg for each thing he found but hasn't shown you. Origin = nest rim, centre. */
+  function drawNest(ctx, colors, wobble, grow) {
+    const count = colors.length;
+    const xs = count === 1 ? [0] : count === 2 ? [-6, 6] : [-10, 0, 10];
+    xs.slice(0, count).forEach((x, i) => { ctx.save(); ctx.translate(x, -1); ctx.rotate(x * 0.02 + (wobble || 0) * (i % 2 ? 1 : -1)); if (i === 0 && grow != null) { ctx.translate(0, -9 * (1 - grow)); ctx.scale(0.4 + 0.6 * grow, 0.4 + 0.6 * grow); } ellipse(ctx, 0, -4, 5.6, 7.4, colors[i], C.line, 1.7); ellipse(ctx, -1.6, -7, 1.3, 1.9, 'rgba(255,255,255,0.65)', null); ctx.restore(); });
+    shape(ctx, [[-19, -3], [0, 2, 19, -3], [18, 10, 0, 10], [-18, 10, -19, -3]], C.straw, 1.8);
+    ctx.strokeStyle = C.strawDark; ctx.lineWidth = 1.3; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(-14, 2); ctx.lineTo(-3, 6); ctx.moveTo(-5, 1.5); ctx.lineTo(9, 5.5); ctx.moveTo(4, 2.5); ctx.lineTo(14, 1.5); ctx.stroke();
+  }
+
+  /* a small feather left behind on take-off */
+  function drawFeather(ctx, s) {
+    ctx.save(); ctx.translate(s.x, s.y); ctx.rotate(s.rot); ctx.globalAlpha = Math.max(0, Math.min(1, s.alpha));
+    shape(ctx, [[-6, 0], [-1, -4, 6, 0], [-1, 4, -6, 0]], s.color || C.red, 1.2);
+    ctx.restore();
+  }
+  /* a four-point glint at the vanishing point */
+  function drawGlint(ctx, x, y, life) {
+    const r = 9 * Math.sin(Math.PI * Math.min(1, life)); if (r <= 0.2) return;
+    ctx.save(); ctx.translate(x, y); path(ctx, [[0, -r], [0, 0, r, 0], [0, 0, 0, r], [0, 0, -r, 0], [0, 0, 0, -r]], true);
+    ctx.fillStyle = C.yellow; ctx.fill(); ctx.strokeStyle = C.line; ctx.lineWidth = 1; ctx.stroke(); ctx.restore();
+  }
+  function drawPuff(ctx, x, y, r, alpha) { ctx.save(); ctx.globalAlpha = Math.max(0, alpha); ellipse(ctx, x, y, r, r * 0.8, 'rgba(235,240,250,0.9)', null); ctx.restore(); }
+
+  return { PHASES, target, ease, drawBird, drawBirdDepth, drawPerch, drawNest, drawPaper, drawFeather, drawGlint, drawPuff, colors: C };
+});
+
+</script>
+<script>
+/* Mock host for the web demo: a pretend desktop with a pretend Documents folder.
+   Same tokenizer and ranking as the Windows build; only the files are made up. */
+(function () {
+  'use strict';
+  const DAY = 86400000;
+  const corpus = [
+    { name: 'LANTERN_KEEPER_design.md', dir: 'Documents › Games', days: 3, text: 'LANTERN//KEEPER design notes. A moody puzzle game about a lighthouse keeper who restores old lenses. The player grinds lenses and refracts light onto shipwrecks; each rescue leaves a lens behind as the next level. Art direction: deep teal, brass, sea fog, the 2024 sketch series as the reference book.' },
+    { name: 'LANTERN_palette_and_shader_notes.txt', dir: 'Documents › Games › Art', days: 9, text: 'Palette for LANTERN: teal 0f3b40, brass highlights, warm amber beam used sparingly. Fog shader with slight bloom. Sketches are imported at 2k and quantized to 32 colors so the pencil texture survives.' },
+    { name: 'harvest_market_pitch.txt', dir: 'Documents › Projects', days: 4, text: 'Harvest Night Market pitch — one night only, 32 vendor stalls, two stages, four sets per night. Sponsorship targets: Juniper & Rye bakery, Tidewater Credit Union. Stage plan: two hosts, one MC, live music between sets. Stall map and layout live in harvest_market_deck.pptx.' },
+    { name: 'harvest_market_deck.pptx', dir: 'Documents › Projects', days: 2, text: 'Harvest Night Market. One night, thirty-two stalls. Sponsors: Juniper & Rye as bakery partner, Tidewater Credit Union as community partner. Format: 32 vendor stalls, two stages, four sets per night. Run time: 6 hours, two hosts, one MC.' },
+    { name: 'market_budget.xlsx', dir: 'Documents › Projects', days: 6, text: 'Budget. Vendors. Musician fees. Juniper & Rye activation. Venue. Lighting package. Stage hire. Contingency 10 percent.' },
+    { name: 'card_game_rules.txt', dir: 'Documents › Games', days: 15, text: 'Card combination game. Draw five cards, combine suits into runs, play the probabilities. Runs beat pairs; a full set is worth triple. The risk ladder: every redraw costs one card.' },
+    { name: 'tiny_kingdoms_format.md', dir: 'Documents › Games', days: 10, text: 'Tiny Kingdoms: an abbreviated strategy board game format in the spirit of a draft. Sessions run 15 to 60 minutes. Players draft pieces from a shared pool before the game. Presentation: a 3D wooden table, felt and brass.' },
+    { name: 'asteroid_td_roguelike.pdf', dir: 'Documents › Games', days: 48, text: 'Asteroid tower defense roguelike. Waves descend; the towers are the old satellites turned around. Art direction: arcade CRT bloom, pixel sprites. Runs reset with new tower unlocks.' },
+    { name: 'tidal_steps_notes.txt', dir: 'Documents › Writing', days: 17, text: 'Tidal Steps model: the sea retreats in discrete steps, not smoothly. Essay draft two. Tertiary idea: the steps as a metaphor for level design, where each step is a recovered lens, which ties straight back to LANTERN.' },
+    { name: 'essay_outline_shipwrecks.md', dir: 'Documents › Essays', days: 58, text: 'Video essay outline: why shipwreck stories are really about the people on shore. Thesis first, then three sequences. Pair with the lighthouse essay on duty as a debt you inherit.' },
+    { name: 'podcast_prep_notes.txt', dir: 'Documents › Projects', days: 30, text: 'Podcast prep. Guest list, segment notes, storylines for the episode, vendor logistics talking points, and how to keep the interview on time.' },
+    { name: 'sea_shanty_reference_tracks.txt', dir: 'Documents › Games › Art', days: 21, text: 'Reference tracks for the LANTERN soundtrack: slow concertina, foghorn swells, a brass bell. Tempo 70 to 80. Keep the lens cues wordless.' }
+  ];
+  const docs = corpus.map((c, i) => {
+    const ext = c.name.slice(c.name.lastIndexOf('.'));
+    const base = c.name.slice(0, -ext.length);
+    const toks = Tokenize.tokenize(c.text);
+    return { path: c.dir + '/' + c.name, name: c.name, ext, dir: c.dir, dirLabel: c.dir, mtime: Date.now() - c.days * DAY, size: c.text.length, len: toks.length, tf: Tokenize.termFreq(toks), ntf: Tokenize.termFreq(Tokenize.tokenize(base + ' ' + c.dir)), text: c.text, id: i };
+  });
+  const df = new Map(); let total = 0;
+  for (const d of docs) { total += d.len; const seen = new Set([...Object.keys(d.tf), ...Object.keys(d.ntf)]); for (const t of seen) df.set(t, (df.get(t) || 0) + 1); }
+  const index = { docs, df, avgLen: total / docs.length };
+
+  const listeners = {};
+  const state = { title: '', context: '', tally: { seen: 0, kept: 0, unseen: 0, total: 0 }, proposals: new Map(), verdicts: new Map(), shelf: [], shown: new Set(), live: false, lastFetch: 0 };
+  const delay = (ms) => new Promise((r) => setTimeout(r, ms));
+  const toast = (msg, ms) => { const t = document.getElementById('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), ms || 2600); };
+
+  const isYes = (v) => v === 'accept' || v === 'reveal';
+  function refused() { return [...state.verdicts].filter(([id, v]) => (v === 'dismiss' || v === 'retry') && state.proposals.get(id).p.mode !== 'task' && state.proposals.get(id).p.doc === state.title).map(([id]) => state.proposals.get(id).d.path); }
+  function pushShelf() { window.gofer.emit('shelf', state.shelf.map((p) => ({ id: p.id, name: p.name, ext: p.ext, reason: p.reason, path: p.path }))); }
+  function toNest(p) { state.shelf.unshift(p); state.shelf.splice(3).forEach((x) => state.verdicts.set(x.id, 'unseen')); pushShelf(); tally(); }
+  function tally() {
+    const t = { seen: 0, kept: 0, unseen: 0 };
+    for (const [id, v] of state.verdicts) { const p = state.proposals.get(id).p; if (p.mode === 'task' || p.invited) continue; if (v === 'unseen') t.unseen++; else { t.seen++; if (isYes(v)) t.kept++; } }
+    window.gofer.emit('tally', t);
+  }
+
+  window.gofer = {
+    platform: 'web',
+    setInteractive(on) { document.getElementById('stage').classList.toggle('live', !!on); },
+    focus() {}, mode() {}, saveUi() {}, past() {},
+    menu() { toast('On Windows this opens his menu: folders, live session, bring back the last one, erase his notes, how often you keep what he brings.', 4200); },
+    getState: async () => ({ ready: true, count: docs.length, presentTimeoutSec: 14, eyelineFrac: 0.2, firstRun: true, tripPace: 'brisk' }),
+    on(ch, fn) { (listeners[ch] = listeners[ch] || []).push(fn); return () => { listeners[ch] = (listeners[ch] || []).filter((f) => f !== fn); }; },
+    emit(ch, data) { (listeners[ch] || []).forEach((fn) => fn(data)); },
+    async fetch(req) {
+      await delay(300 + Math.random() * 500);
+      const mode = req.mode || 'task';
+      const q = mode === 'task'
+        ? Search.buildQuery([{ text: req.task || '', weight: 1.6 }, { text: state.context, weight: 0.3 }])
+        : Search.buildQuery([{ text: state.context, weight: 2 }]);
+      const cands = Search.rank(index, q.terms, { exclude: (req.exclude || []).concat(mode === 'task' ? [] : refused()), currentTitle: state.title, limit: 6 });
+      state.lastFetch = Date.now();
+      if (!cands.length || (mode === 'auto' && !req.invited && cands[0].coverage < 0.35)) return { found: false, query: q.display };
+      const pick = cands[0]; const d = pick.doc;
+      const p = { id: 'p' + Date.now() + Math.random().toString(36).slice(2, 6), ts: Date.now(), mode, query: q.display, path: d.path, name: d.name, ext: d.ext, dir: d.dir, dirLabel: d.dirLabel, mtime: d.mtime,
+        matched: pick.matched.map((t) => q.words[t] || t), snippet: Search.bestPassage(d.text, q.terms, q.words, 260), forDoc: mode === 'task' ? null : state.title.split(' - ')[0], doc: state.title, invited: !!req.invited };
+      const words = p.matched.slice(0, 3); p.reason = words.length ? 'Mentions ' + words.join(', ') : null;
+      state.proposals.set(p.id, { p, d });
+      return { found: true, proposal: p, alternativesLeft: cands.length - 1 };
+    },
+    async preview() { return null; },
+    async decide(dec) {
+      const e = state.proposals.get(dec.id); if (!e) return;
+      if (dec.outcome === 'unseen' && state.live) { toNest(e.p); return; }
+      state.verdicts.set(dec.id, dec.outcome); tally();
+      if (dec.outcome === 'accept' || dec.outcome === 'reveal') window.gofer.emit('open-doc', e.d);
+    },
+    // undo: the verdict is taken back, unless it was a yes
+    async recall(id) { const e = state.proposals.get(id); if (!e) return null; const v = state.verdicts.get(id); if (v !== 'accept' && v !== 'reveal') state.verdicts.delete(id); tally(); return e.p; },
+    async shelfTake(id) { const i = state.shelf.findIndex((p) => p.id === id); if (i < 0) return null; const [p] = state.shelf.splice(i, 1); pushShelf(); return p; },
+    shelfDrop(id) { const i = state.shelf.findIndex((p) => p.id === id); if (i < 0) return; state.shelf.splice(i, 1); state.verdicts.set(id, 'dismiss'); pushShelf(); tally(); },
+    async noticed() { // live session: what he spots in the document in front of you goes into the nest
+      const r = await window.gofer.fetch({ mode: 'live', exclude: [...state.shown] }); if (!state.live || !r.found) return;
+      state.shown.add(r.proposal.path); toNest(r.proposal);
+    },
+    setLive(on) { state.live = on; state.shown.clear(); if (!on) { state.shelf.splice(0).forEach((p) => state.verdicts.set(p.id, 'unseen')); pushShelf(); tally(); } window.gofer.emit('live', { on, note: on ? 'Live session: I\u2019ll keep up with what you\u2019re working on' : 'Live session ended' }); },
+    demo: { state, docs, toast }
+  };
+})();
+
+</script>
+<script>
+/* Dodo renderer — the bird's state machine, his flight and the preview card.
+   The rules he lives by are in docs/behavior.md. The one that shapes this file: a trip you asked for ends with
+   the card open; a trip he chose himself ends with him standing on his perch, file in beak, until you look.
+   Talks to the host through window.gofer (preload bridge in Electron, mock bridge in the web demo). */
+(function () {
+  'use strict';
+  const bridge = window.gofer;
+  const CR = window.Creature;
+  const canvas = document.getElementById('stage');
+  const ctx = canvas.getContext('2d');
+  const $ = (id) => document.getElementById(id);
+  const el = { hello: $('hello'), ask: $('ask'), askInput: $('askInput'), status: $('status'), card: $('card'),
+    cardIcon: $('cardIcon'), cardName: $('cardName'), cardMeta: $('cardMeta'), cardReason: $('cardReason'),
+    cardSnippet: $('cardSnippet'), cardTerms: $('cardTerms'), cardTimer: $('cardTimer'),
+    cardPreview: $('cardPreview'), cardImg: $('cardImg'), cardPreviewNote: $('cardPreviewNote'), cardRetry: $('cardRetry'), cardNo: $('cardNo'), cardUndo: $('cardUndo'), shelf: $('shelf') };
+  let liveOn = false, shelfItems = [];
+
+  // ---------- state ----------
+  const c = { x: 0, y: 0, facing: -1, pose: 'rest', poseAt: performance.now(), rig: null, nod: 0, flap: 0, carrying: false, blink: 0,
+    squash: 1, lookDir: 0, visible: true,
+    view: 'side', scale: 1, squeeze: 1 };   // view: side | away | toward; scale is how near he is; squeeze is how edge-on, mid-turn
+  const puffs = [], feathers = [], glints = [];
+  let mode = 'idle';           // idle | ask | trip | waiting | present | happy
+  let indexReady = false, docCount = 0, indexNote = '';
+  let presentTimeoutSec = 14, eyelineFrac = 0.22, firstRun = false;
+  let trip = null;             // current trip context
+  let hover = false, hoverSince = 0, interactive = false, dragging = null;
+  let holdMs = 10 * 60000, waitTimer = null;   // how long he stands there with something you haven't looked at
+  const LOOK_MS = 350;                         // resting the pointer on him this long counts as looking; brushing past doesn't
+  const mouse = { x: -999, y: -999 };
+  let lastDraw = 0, tStart = performance.now();
+
+  // ---------- layout ----------
+  function L() {
+    const W = window.innerWidth, H = window.innerHeight;
+    return { W, H, standX: W - 34, perchY: Math.max(74, Math.round(H * eyelineFrac)) };
+  }
+  function resize() {
+    const dpr = window.devicePixelRatio || 1;
+    canvas.width = Math.round(window.innerWidth * dpr); canvas.height = Math.round(window.innerHeight * dpr);
+    canvas.style.width = window.innerWidth + 'px'; canvas.style.height = window.innerHeight + 'px';
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (mode === 'idle' || mode === 'ask') snapToPerch();
+    else if (mode === 'waiting' || mode === 'present') { const l = L(); c.x = l.standX; c.y = l.perchY; }
+  }
+  function snapToPerch() { const l = L(); c.x = l.standX; c.y = l.perchY; c.facing = -1; c.visible = true; c.squash = 1; c.view = 'side'; c.scale = 1; c.squeeze = 1; }
+  window.addEventListener('resize', resize);
+
+  // ---------- tiny tween engine ----------
+  const tweens = new Set();
+  const ease = { linear: (u) => u, inOut: (u) => u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2, out: (u) => 1 - Math.pow(1 - u, 3), in: (u) => u * u * u };
+  function tween(obj, props, ms, fn) {
+    return new Promise((resolve) => {
+      const from = {}; for (const k in props) from[k] = obj[k];
+      const t0 = performance.now(); const e = fn || ease.inOut;
+      tweens.add({ step(now) { const u = Math.min(1, (now - t0) / ms); const v = e(u); for (const k in props) obj[k] = from[k] + (props[k] - from[k]) * v; if (u >= 1) { tweens.delete(this); resolve(); } } });
+    });
+  }
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  function tick(now) { for (const t of Array.from(tweens)) t.step(now); }
+
+  /* The flight has depth. He leaves by turning his back and flying into the screen, shrinking toward a vanishing
+     point until he's a speck; he comes back out of the same point facing you, growing as he gets nearer.
+     from/to are how near he is (1 = on his perch, 0.05 = a speck, above 1 = closer to you than the screen).
+     His place on screen follows from that, along the line from the vanishing point vp to `near`, plus a little climb. */
+  const SPECK = 0.05;
+  function flyDepth(view, vp, near, from, to, ms, o) {
+    o = o || {};
+    return new Promise((resolve) => {
+      const t0 = performance.now(); let last = t0;
+      const d0 = 1 / from - 1, d1 = 1 / to - 1, sN = Math.max(from, to);
+      c.view = view; setPose('fly'); c.facing = -1;
+      tweens.add({ step(now) {
+        const u = Math.min(1, (now - t0) / ms), k = to < from ? Math.pow(u, 2.1) : 1 - Math.pow(1 - u, 2.1);
+        const s = 1 / (1 + d0 + (d1 - d0) * k), w = (s - SPECK) / (sN - SPECK);
+        c.scale = s; c.x = vp[0] + (near[0] - vp[0]) * w; c.y = vp[1] + (near[1] - vp[1]) * w - Math.sin(Math.PI * Math.min(1, w)) * (o.climb || 0);
+        c.flap += (now - last) / 1000 * 26; last = now;
+        if (u >= 1) { tweens.delete(this); resolve(); }
+      } });
+    });
+  }
+  /* Turn between side-on and front/back views: narrow to a sliver, swap the drawing, open out again. */
+  async function turnTo(view, ms) { const a = tween(c, { squeeze: 0.15 }, ms / 2, ease.in); await a; c.view = view; c.facing = -1; await tween(c, { squeeze: 1 }, ms / 2, ease.out); }
+  /* Still searching: a speck going round and round, far away. */
+  let orbit = null;
+  function circle(vp) {
+    const o = orbit = { done: false }; const t0 = performance.now(); let r = 0;
+    c.view = 'toward'; c.scale = 0.1; c.carrying = false; c.visible = true;
+    tweens.add({ step(now) { const u = (now - t0) / 1000; r += ((o.done ? 0 : 1) - r) * 0.12; c.view = Math.cos(u * 3) > 0 ? 'away' : 'toward'; c.flap = u * 26;
+      c.x = vp[0] + Math.sin(u * 3) * 30 * r; c.y = vp[1] - Math.cos(u * 3) * 8 * r; c.scale = 0.1 - Math.cos(u * 3) * 0.02 * r;
+      if (o.done && r < 0.1) { tweens.delete(this); if (orbit === o) orbit = null; } } });
+  }
+  function flapping(ms) { const t0 = performance.now(); let last = t0; tweens.add({ step(now) { c.flap += (now - last) / 1000 * 26; last = now; if (now - t0 >= ms) tweens.delete(this); } }); }
+  const calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)');
+  async function land(soft) { setPose('land'); c.squash = soft ? 0.9 : 0.78; if (!soft) dust(); await tween(c, { squash: 1.05 }, 120, ease.out); await tween(c, { squash: 1 }, 110, ease.inOut); }
+  function dust() { const l = L(); for (let i = 0; i < 4; i++) puffs.push({ x: c.x + (Math.random() - 0.5) * 30, y: l.perchY - 1, r: 2 + Math.random() * 3, vx: (Math.random() - 0.5) * 50, vy: -10 - Math.random() * 20, life: 0.8 }); }
+  function glint(p) { glints.push({ x: p[0], y: p[1], life: 1 }); } // where he went, and where he'll come from
+  function shed(n) { const cols = [CR.colors.red, CR.colors.yellow, CR.colors.blue]; for (let i = 0; i < n; i++) feathers.push({ x: c.x + (Math.random() - 0.5) * 24, y: c.y - 24, vx: (Math.random() - 0.5) * 40, vy: -30 - Math.random() * 20, rot: Math.random() * 6, vr: (Math.random() - 0.5) * 3, alpha: 1.3, color: cols[(Math.random() * 3) | 0] }); }
+
+  // ---------- phases ----------
+  /* A phase from creature.js. One-off phases (a preen, a ruffle, a bow) play through and hand over to `then`. */
+  let poseTimer = null;
+  function setPose(name, then) {
+    clearTimeout(poseTimer); poseTimer = null;
+    if (c.pose !== name || CR.PHASES[name].once) { c.pose = name; c.poseAt = performance.now(); }
+    if (then && CR.PHASES[name].once) poseTimer = setTimeout(() => { if (c.pose === name) setPose(then); }, CR.PHASES[name].once);
+  }
+  /* What he does when there's nothing to do: mostly nothing. A small fidget every minute or so, never while you're
+     being offered anything, and after five quiet minutes he dozes off. A live session keeps him awake. */
+  let lastStir = performance.now();
+  const FIDGETS = ['peer', 'preen', 'ruffle', 'peer'], DOZE_MS = 5 * 60000;
+  function stir() { lastStir = performance.now(); if (c.pose === 'doze') setPose('perk', 'rest'); }
+  (async function fidgetLoop() {
+    for (;;) {
+      await wait(40000 + Math.random() * 50000);
+      if (mode !== 'idle' || c.pose !== 'rest' || (calm && calm.matches)) continue;
+      if (!liveOn && performance.now() - lastStir > DOZE_MS) setPose('doze');
+      else if (!hover) setPose(FIDGETS[(Math.random() * FIDGETS.length) | 0], 'rest');
+    }
+  })();
+
+  // ---------- blinking / looking ----------
+  async function blinkLoop() { while (true) { await wait(2500 + Math.random() * 3500); if (mode === 'idle' || mode === 'waiting' || mode === 'present') { await tween(c, { blink: 1 }, 70); await tween(c, { blink: 0 }, 90); } } }
+  blinkLoop();
+
+  // ---------- the trip ----------
+  /* He leaves from his perch, flies into the screen, is gone for exactly as long as the search takes (with a short
+     floor so it reads as a trip), and comes back out toward you. An empty perch means "looking"; a file in his beak
+     means "found". A trip you asked for uses the room it needs and swoops up close before he lands. One he chose
+     himself happens right at his perch, and he never comes nearer than his own size, so nothing crosses your work. */
+  const PACE = {
+    brisk:  { crouch: 130, turn: 150, out: 560, away: 320, back: 760, land: 300 },
+    stroll: { crouch: 220, turn: 240, out: 1050, away: 800, back: 1400, land: 460 }
+  };
+  let tripPace = 'brisk';
+  /* o.invited: false when he's going on his own idea. It decides both the route and what happens when he lands. */
+  async function runTrip(tripMode, task, excludes, o) {
+    if (mode !== 'idle' && mode !== 'present') return;
+    o = o || {};
+    const invited = o.invited != null ? !!o.invited : tripMode === 'task'; // is he going because you said so?
+    hideCard(false); hideStatus(); el.hello.classList.add('hidden'); clearTimeout(waitTimer);
+    trip = { mode: tripMode, task, excludes: excludes || [], invited: o.recall ? o.recall.invited : invited, recalled: !!o.recall, id: Date.now() };
+    mode = 'trip'; placeShelf();
+    const l = L(), P = PACE[tripPace] || PACE.brisk;
+    const fetchP = (o.recall ? bridge.recall(o.recall.id).then((p) => (p && !p.gone ? { found: true, proposal: p } : { found: false, gone: true }))
+      : bridge.fetch({ mode: tripMode, task: task || null, exclude: trip.excludes, invited })).catch((e) => ({ found: false, error: String(e) }));
+
+    c.lookDir = 0; c.blink = 0; c.facing = -1; stir();
+    if (o.recall) { setPose('oops'); await wait(CR.PHASES.oops.once); } // a double take, then straight back out
+    setPose('crouch'); await tween(c, { squash: 0.86 }, P.crouch, ease.out); c.squash = 1; setPose('fly'); c.carrying = false;
+    if (invited) shed(2);
+    // the vanishing point: out over the screen when you sent him, just behind his perch when it was his idea
+    const vp = invited ? [l.standX - 250, l.perchY + 30] : [l.standX - 30, l.perchY - 34];
+    const lift = invited ? 26 : 12;
+    flapping(P.turn); await Promise.all([turnTo('away', P.turn), tween(c, { y: l.perchY - lift }, P.turn, ease.out)]);
+    await flyDepth('away', vp, [l.standX, l.perchY - lift], 1, SPECK, P.out, { climb: invited ? 46 : 10 });
+    c.visible = false; if (invited) glint(vp); syncInteractive();
+
+    const t0 = performance.now(), floor = o.recall ? 140 : P.away;
+    const circling = invited ? setTimeout(() => circle(vp), floor + 250) : null; // a long search: a speck, circling far off
+    const res = await fetchP;
+    const left = floor - (performance.now() - t0); if (left > 0) await wait(left);
+    clearTimeout(circling); if (orbit) { orbit.done = true; await wait(160); }
+    const previewP = res.found && bridge.preview ? bridge.preview(res.proposal.id).catch(() => null) : Promise.resolve(null);
+
+    if (invited) glint(vp);
+    c.visible = true; c.carrying = !!res.found;
+    const m = L(), close = invited && !(calm && calm.matches) ? 1.7 : 1;   // how near he swoops before landing
+    const near = invited ? [m.standX - 118, m.perchY + 34] : [m.standX, m.perchY - lift];
+    await flyDepth('toward', vp, near, SPECK, close, P.back, { climb: invited ? 30 : 10 });
+    flapping(P.land);
+    await Promise.all([turnTo('side', P.land * 0.6), tween(c, { scale: 1, x: m.standX }, P.land, ease.inOut),
+      tween(c, { y: m.perchY - lift }, P.land * 0.6, ease.out).then(() => tween(c, { y: m.perchY }, P.land * 0.4, ease.in))]);
+    c.x = m.standX; c.y = m.perchY; c.scale = 1; c.squeeze = 1; c.view = 'side';
+    await land(!invited);
+
+    if (res.found) {
+      trip.proposal = res.proposal; trip.alternativesLeft = res.alternativesLeft; trip.previewP = previewP;
+      if (invited) { mode = 'present'; setPose('offer'); await wait(160); showCard(res.proposal, o.recall ? 'Back again. I haven\u2019t counted that against it.' : res.proposal.reason || res.reason, previewP); }
+      else waitToBeSeen();
+    } else if (!invited) { setPose('rest'); mode = 'idle'; trip = null; } // his idea, his problem: no announcement
+    else {
+      setPose('shrug', 'rest');
+      const more = (excludes || []).length > 0;
+      showStatus(res.error ? 'Something went wrong. Check the log.' : res.gone ? 'That file isn\u2019t there any more.' : more ? 'Nothing better than that.' : tripMode === 'task' ? 'Couldn\u2019t find it. Right-click me if I missed one.' : 'That was the best I had.', more ? 7000 : 4200, more && !res.gone && past.length ? { label: 'Bring the last one back', fn: undo } : null);
+      mode = 'idle'; trip = null;
+    }
+    syncInteractive();
+  }
+
+  // ---------- rule 1: he waits at the edge until you look ----------
+  /* He stands there with the file and does nothing else: no card, no sound, no words, no countdown. Resting the
+     pointer on him, or clicking him, opens the card. If you never look, that is not a "no"; he puts it away and
+     learns nothing from it, because all it says is that you were busy. */
+  function waitToBeSeen() {
+    mode = 'waiting'; setPose('wait'); c.carrying = true; hoverSince = 0;
+    clearTimeout(waitTimer); waitTimer = setTimeout(putAway, holdMs);
+  }
+  async function putAway() {
+    if (mode !== 'waiting' || !trip) return;
+    const p = trip.proposal; bridge.decide({ id: p.id, outcome: 'unseen' }); remember(trip);
+    c.carrying = false; setPose('rest'); mode = 'idle'; trip = null; placeShelf(); syncInteractive();
+  }
+  function lookAtIt() {
+    if (mode !== 'waiting' || !trip) return;
+    clearTimeout(waitTimer); mode = 'present';
+    stir(); setPose('offer'); showCard(trip.proposal, trip.proposal.reason, trip.previewP); syncInteractive();
+  }
+
+  // ---------- undo: go back for the last one ----------
+  /* "Actually, that was the one." He takes back whatever he's holding, returns with the find before it, and the verdict
+     on that find is withdrawn: it was never a wrong file, so nothing is learned from it (engine.withdraw). What he was
+     holding gets no verdict either. Steps back as far as the last ten finds. */
+  const past = [];
+  function remember(t) {
+    past.push({ id: t.proposal.id, name: t.proposal.name, mode: t.mode, task: t.task, excludes: t.excludes, invited: t.invited });
+    if (past.length > 10) past.shift(); if (bridge.past) bridge.past(past[past.length - 1].name);
+  }
+  function undo() {
+    if (mode === 'ask') closeAsk();
+    if ((mode !== 'idle' && mode !== 'present' && mode !== 'waiting') || dragging) return;
+    if (!past.length) { showStatus('I don\u2019t have a last one to bring back.', 3000); return; }
+    const last = past.pop(); if (bridge.past) bridge.past(past.length ? past[past.length - 1].name : null);
+    clearTimeout(waitTimer); mode = 'idle';
+    return runTrip(last.mode, last.task, last.excludes, { invited: true, recall: last });
+  }
+  const UNDO_WORDS = /^(undo|go back|(please )?(go back and )?(go )?(bring|get|give|fetch)( me)?( back)? (it|that|that one|the last one|the last file|the previous one|the previous file|what(ever)? you (just )?had)( back)?( please)?|(the )?(last|previous) (one|file))[.!]?$/i;
+
+  // ---------- card ----------
+  let cardTimer = null, cardShownAt = 0, cardRemaining = 0, hideTimer = null;
+  function timeAgo(ms) { const d = (Date.now() - ms) / 1000; if (d < 90) return 'just now'; if (d < 3600) return Math.round(d / 60) + 'm ago'; if (d < 86400 * 2) return Math.round(d / 3600) + 'h ago'; if (d < 86400 * 60) return Math.round(d / 86400) + 'd ago'; return Math.round(d / 86400 / 30) + 'mo ago'; }
+  function escapeHtml(s) { return String(s).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch])); }
+  function showPreview(previewP, forId) {
+    const box = el.cardPreview, img = el.cardImg;
+    img.classList.remove('loaded'); img.removeAttribute('src'); el.cardPreviewNote.classList.add('hidden');
+    box.classList.remove('hidden', 'page'); box.classList.add('loading'); el.card.classList.add('has-preview');
+    const giveUp = () => { box.classList.add('hidden'); box.classList.remove('loading'); el.card.classList.remove('has-preview', 'wide'); };
+    Promise.race([previewP, wait(9000).then(() => null)]).then((pv) => {
+      if (!trip || !trip.proposal || trip.proposal.id !== forId) return;
+      if (!pv || !pv.dataUrl) { if (pv && pv.note) { box.classList.remove('loading'); img.removeAttribute('src'); el.cardPreviewNote.textContent = pv.note; el.cardPreviewNote.classList.remove('hidden'); box.style.height = '44px'; } else giveUp(); return; }
+      box.style.height = '';
+      box.classList.toggle('page', pv.kind === 'page' || pv.kind === 'cover');
+      img.onload = () => { box.classList.remove('loading'); img.classList.add('loaded'); };
+      img.onerror = giveUp;
+      img.src = pv.dataUrl;
+    });
+  }
+  function showCard(p, reason, previewP) {
+    const l = L();
+    el.card.classList.remove('wide'); el.cardPreview.style.height = '';
+    if (previewP) showPreview(previewP, p.id); else { el.cardPreview.classList.add('hidden'); el.card.classList.remove('has-preview'); }
+    el.cardIcon.textContent = (p.ext || 'file').replace('.', '').toUpperCase().slice(0, 4);
+    el.cardName.textContent = p.name; el.cardName.title = p.path;
+    el.cardMeta.textContent = (p.dirLabel || p.dir || '') + ' · ' + (p.mtime ? timeAgo(p.mtime) : '');
+    if (reason) { el.cardReason.textContent = reason; el.cardReason.classList.remove('hidden'); } else el.cardReason.classList.add('hidden');
+    // snippet with highlights
+    let html = escapeHtml(p.snippet || '');
+    if (p.matched && p.matched.length) {
+      const words = p.matched.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).filter((w) => w.length > 1).sort((a, b) => b.length - a.length);
+      if (words.length) html = html.replace(new RegExp('(^|[^\\w])(' + words.join('|') + ')(\\w*)', 'gi'), (m, pre, w, rest) => pre + '<mark>' + w + rest + '</mark>');
+    }
+    el.cardSnippet.innerHTML = html; el.cardSnippet.classList.toggle('hidden', !html);
+    // an uninvited find gets a plain way to say no that doesn't send him off again
+    if (el.cardNo) el.cardNo.classList.toggle('hidden', !!(trip && trip.invited));
+    el.cardRetry.textContent = trip && trip.invited ? 'Not this one' : 'Keep looking';
+    { const back = past[past.length - 1], show = !!(back && trip && !trip.recalled && trip.excludes.length); // only when this one replaced another
+      if (el.cardUndo) { el.cardUndo.classList.toggle('hidden', !show); if (show) el.cardUndo.textContent = '\u21a9 Go back to ' + shorten(back.name); } }
+    el.cardTerms.innerHTML = (p.matched || []).slice(0, 7).map((w) => '<span>' + escapeHtml(w) + '</span>').join('');
+    clearTimeout(hideTimer);
+    el.card.classList.remove('hidden', 'out', 'fly', 'counting', 'paused');
+    positionCard();
+    requestAnimationFrame(() => { el.card.classList.add('in'); startCardTimer(presentTimeoutSec * 1000); });
+  }
+  function positionCard() {
+    const l = L(); const w = el.card.offsetWidth, h = el.card.offsetHeight;
+    const right = l.standX - 58; const cy = l.perchY - 40;
+    el.card.style.left = Math.max(8, right - w) + 'px';
+    el.card.style.top = Math.max(8, Math.min(l.H - h - 8, cy - h / 2)) + 'px';
+  }
+  function startCardTimer(ms) {
+    cardRemaining = ms; cardShownAt = performance.now();
+    el.card.style.setProperty('--present-ms', ms + 'ms');
+    el.card.classList.remove('paused'); void el.card.offsetWidth; el.card.classList.add('counting');
+    clearTimeout(cardTimer); cardTimer = setTimeout(() => decide('ignore'), ms);
+  }
+  function pauseCardTimer() { if (!cardTimer) return; clearTimeout(cardTimer); cardTimer = null; cardRemaining -= performance.now() - cardShownAt;
+    const sx = Math.max(0, cardRemaining / (presentTimeoutSec * 1000)); el.card.classList.remove('counting'); el.card.classList.add('paused'); el.cardTimer.style.transform = 'scaleX(' + sx + ')'; }
+  function resumeCardTimer() { if (cardTimer || mode !== 'present') return; el.cardTimer.style.transform = ''; startCardTimer(Math.max(3000, cardRemaining)); }
+  function hideCard(fly) { clearTimeout(cardTimer); cardTimer = null; if (el.card.classList.contains('hidden')) return; el.card.classList.remove('in', 'counting', 'paused'); el.card.classList.add(fly ? 'fly' : 'out'); clearTimeout(hideTimer); hideTimer = setTimeout(() => { el.card.classList.add('hidden'); syncInteractive(); }, 560); }
+
+  async function decide(outcome) {
+    if (mode !== 'present' || !trip) return;
+    const p = trip.proposal, was = trip, excludes = trip.excludes.concat([p.path]);
+    // a file you called back and then let fade: you only wanted another look, so nothing is said about it
+    if (!(was.recalled && outcome === 'ignore')) bridge.decide({ id: p.id, outcome });
+    remember(was); stir();
+    if (outcome === 'accept' || outcome === 'reveal') {
+      hideCard(true); mode = 'happy'; c.carrying = false; setPose('happy', 'rest'); shed(3);
+      await wait(1100); if (mode === 'happy') { mode = 'idle'; trip = null; }
+    } else if (outcome === 'retry') {
+      hideCard(false); await wait(120);
+      mode = 'idle'; runTrip(was.mode, was.task, excludes, { invited: true }); // you told him to go, so this one is asked for
+    } else { // ignore / dismiss
+      hideCard(false); c.carrying = false; if (outcome === 'dismiss') setPose('okay', 'rest'); else setPose('rest'); mode = 'idle'; trip = null;
+      if (outcome === 'dismiss') showStatus(was.invited ? 'Okay.' : p.forDoc ? 'Okay. Not with ' + shorten(p.forDoc) + ' again.' : 'Okay. I won\u2019t bring that one again here.', 6000, { label: 'Undo', fn: undo });
+    }
+    placeShelf(); syncInteractive();
+  }
+  const shorten = (s) => { s = String(s); return s.length > 34 ? s.slice(0, 32) + '\u2026' : s; };
+  // Open on press-and-release inside the card rather than the 'click' event: on Windows the card can move
+  // a pixel or lose the press to its own fade-in, and then 'click' never fires.
+  let cardPress = false;
+  el.card.addEventListener('mousedown', (e) => { if (e.button === 0) { cardPress = true; if (bridge.click) bridge.click({ on: 'card', mode }); } });
+  el.card.addEventListener('mouseup', (e) => {
+    if (e.button !== 0 || !cardPress) return; cardPress = false; e.stopPropagation();
+    if (el.cardUndo && el.cardUndo.contains(e.target)) undo(); else if (el.cardRetry.contains(e.target)) decide('retry'); else if (el.cardNo && el.cardNo.contains(e.target)) decide('dismiss'); else decide('accept');
+  });
+  el.card.addEventListener('click', (e) => e.stopPropagation());
+  el.card.addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation(); decide('reveal'); });
+  el.card.addEventListener('mouseenter', pauseCardTimer);
+  // hover the picture to open the card wide; click the picture (or anywhere on the card) to open the file
+  el.cardPreview.addEventListener('mouseenter', () => { if (!el.cardPreview.classList.contains('hidden') && el.cardImg.getAttribute('src')) el.card.classList.add('wide'); });
+  // Once wide it stays wide until you decide: shrinking it on the way out moved "click to open" out from
+  // under the pointer, so the click landed on empty screen.
+  el.card.addEventListener('mouseleave', resumeCardTimer);
+
+  // ---------- ask bubble ----------
+  function openAsk() {
+    mode = 'ask'; stir(); setPose('listen'); c.lookDir = 0; hideStatus(); placeShelf();
+    const l = L(); el.ask.classList.remove('hidden');
+    el.ask.style.left = (l.standX - 60 - 280) + 'px'; el.ask.style.top = (c.y - 70) + 'px';
+    bridge.focus(true); el.askInput.value = ''; setTimeout(() => el.askInput.focus(), 30);
+    // Windows sometimes refuses the first request for the keyboard (right after another app opened); ask again.
+    setTimeout(() => { if (mode === 'ask' && !document.hasFocus()) { bridge.focus(true); setTimeout(() => el.askInput.focus(), 60); } }, 250);
+  }
+  function closeAsk() { el.ask.classList.add('hidden'); bridge.focus(false); if (mode === 'ask') { mode = 'idle'; setPose('rest'); } syncInteractive(); }
+  el.askInput.addEventListener('input', () => { c.nod = 1; }); // he nods along as you type
+  el.askInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') { e.preventDefault(); closeAsk(); }
+    else if (e.key === 'Enter') { e.preventDefault(); const q = el.askInput.value.trim(); closeAsk(); if (q) { if (UNDO_WORDS.test(q)) undo(); else runTrip('task', q, []); } }
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && mode === 'present') decide('dismiss');
+    else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && mode !== 'ask' && past.length) { e.preventDefault(); undo(); }
+  });
+
+  // ---------- status pill / hello ----------
+  let statusTimer = null;
+  function showStatus(text, ms, action) { const l = L(); el.status.textContent = text; el.status.classList.remove('hidden');
+    el.status.classList.toggle('act', !!action);
+    if (action) { const b = document.createElement('button'); b.type = 'button'; b.textContent = action.label; b.addEventListener('mousedown', (e) => e.stopPropagation()); b.addEventListener('mouseup', (e) => { e.stopPropagation(); if (e.button === 0) { hideStatus(); action.fn(); } }); el.status.appendChild(b); }
+    el.status.style.left = Math.max(8, l.standX - 66 - el.status.offsetWidth) + 'px'; el.status.style.top = (l.perchY - 50) + 'px';
+    clearTimeout(statusTimer); if (ms) statusTimer = setTimeout(hideStatus, ms); }
+  function hideStatus() { clearTimeout(statusTimer); el.status.classList.add('hidden'); el.status.classList.remove('act'); }
+  function showHello() { const l = L(); hideStatus(); el.hello.classList.remove('hidden'); el.hello.style.left = (l.standX - 60 - 280) + 'px'; el.hello.style.top = (l.perchY - 66) + 'px'; setTimeout(() => el.hello.classList.add('hidden'), 9000); }
+
+  // ---------- pointer / click-through ----------
+  function bodyCenter() { return { x: c.x - 4, y: c.y - 28 }; }
+  function overCreature(x, y) { if (!c.visible || mode === 'trip') return false; // in flight he never catches a click meant for your work
+    const b = bodyCenter(); return Math.hypot(x - b.x, y - b.y) < 36; }
+  function overNest(x, y) { if (!shelfItems.length || mode !== 'idle') return false; const l = L(); return Math.abs(x - (l.standX + 2)) < 26 && y > l.perchY + 4 && y < l.perchY + 40; }
+  function overDom(x, y) { const e = document.elementFromPoint(x, y); return !!(e && e !== document.body && e !== canvas && e !== document.documentElement); }
+  /* Where Dodo and his UI are, so the host can catch clicks there even if Windows never forwards mouse moves to us. */
+  let lastZones = '', lastZonesAt = 0;
+  function reportZones(now) {
+    if (!bridge.hitZones || now - lastZonesAt < 80) return;
+    const z = [];
+    if (c.visible && mode !== 'trip') { const b = bodyCenter(); z.push([Math.round(b.x - 36), Math.round(b.y - 36), 72, 72]); }
+    if (shelfItems.length && mode === 'idle') { const l = L(); z.push([l.standX - 24, l.perchY + 6, 52, 34]); }
+    for (const e of [el.card, el.ask, el.shelf].concat(el.status.classList.contains('act') ? [el.status] : [])) if (!e.classList.contains('hidden')) { const r = e.getBoundingClientRect(); if (r.width) z.push([Math.round(r.left) - 6, Math.round(r.top) - 6, Math.round(r.width) + 12, Math.round(r.height) + 12]); }
+    if (el.cardUndo && !el.card.classList.contains('hidden') && !el.cardUndo.classList.contains('hidden')) { const r = el.cardUndo.getBoundingClientRect(); z.push([r.left, r.top, r.width, r.height].map(Math.round)); } // inside the card already; listed so the Windows click test can aim at it
+    const key = JSON.stringify(z);
+    if (key !== lastZones) { lastZones = key; lastZonesAt = now; bridge.hitZones(z); }
+  }
+  function syncInteractive() {
+    const want = hover || overNest(mouse.x, mouse.y) || overDom(mouse.x, mouse.y) || mode === 'ask' || !!dragging;
+    if (want !== interactive) { interactive = want; bridge.setInteractive(want); }
+    canvas.classList.toggle('hand', hover && !dragging); canvas.classList.toggle('grab', !!dragging);
+  }
+  window.addEventListener('mousemove', (e) => {
+    mouse.x = e.clientX; mouse.y = e.clientY;
+    const h = overCreature(e.clientX, e.clientY); if (h && (!hover || !hoverSince)) hoverSince = performance.now(); if (h && !hover) stir(); hover = h;
+    peekNest();
+    if (dragging && !dragging.fixed) { if (!dragging.moved && Math.abs(e.clientY - dragging.y0) > 4) dragging.moved = true;
+      if (dragging.moved) { const l = L(); eyelineFrac = Math.min(0.9, Math.max(0.06, e.clientY / l.H)); snapToPerch(); if (c.pose !== 'drag') setPose('drag'); } }
+    syncInteractive();
+  });
+  window.addEventListener('mouseleave', () => { hover = false; mouse.x = mouse.y = -999; peekNest(); syncInteractive(); });
+  window.addEventListener('mousedown', (e) => {
+    if (e.button !== 0) return;
+    if (!overCreature(e.clientX, e.clientY)) return;
+    if (mode === 'waiting') { if (bridge.click) bridge.click({ on: 'him', mode }); lookAtIt(); return; } // the first click is "show me"
+    if (bridge.click) bridge.click({ on: 'him', mode, x: e.clientX, y: e.clientY, focused: document.hasFocus() });
+    if (mode === 'happy') { mode = 'idle'; setPose('rest'); trip = null; } // don't make him wait out his little celebration
+    if (mode === 'idle' || mode === 'present') dragging = { y0: e.clientY, moved: false, fixed: mode !== 'idle' };
+  });
+  window.addEventListener('mouseup', (e) => {
+    if (e.button !== 0) return;
+    if (dragging) {
+      const d = dragging; dragging = null;
+      if (d.moved) { bridge.saveUi({ eyelineFrac }); setPose('land', 'rest'); }
+      else if (mode === 'idle') openAsk();
+      // Clicking him always means "I have a new job for you": the card steps aside (a soft no) and the box opens.
+      else if (mode === 'present') decide('ignore').then(() => { if (mode === 'idle') openAsk(); });
+      syncInteractive(); return;
+    }
+    cardPress = false;
+    if (mode === 'ask' && !overCreature(e.clientX, e.clientY) && !overDom(e.clientX, e.clientY)) closeAsk();
+  });
+  canvas.addEventListener('contextmenu', (e) => { e.preventDefault(); if (overCreature(e.clientX, e.clientY)) bridge.menu({ x: e.clientX, y: e.clientY }); });
+
+  // ---------- host events ----------
+  bridge.on('index-progress', (p) => {
+    const was = indexReady; indexReady = !!p.ready; docCount = p.count || 0; indexNote = p.note || '';
+    if (!indexReady) { if (mode === 'idle') setPose('read'); showStatus('Reading your folders… ' + docCount.toLocaleString() + ' files', 0); }
+    else if (!was) { if (mode === 'idle') setPose('perk', 'rest'); if (el.hello.classList.contains('hidden')) showStatus('Ready · ' + docCount.toLocaleString() + ' files indexed', 2600); }
+  });
+  bridge.on('status', (m) => { if (m && m.text) showStatus(m.text, 6000); });
+  bridge.on('auto-trip', (d) => { if (mode === 'idle' && !dragging) runTrip(d && d.live ? 'live' : 'auto', null, [], { invited: false }); });
+  // ---------- live session ----------
+  /* What he finds while you work goes into the nest under his perch as an egg: a count, no names, nothing to read.
+     Rest the pointer on him or the nest and the names open; move away and they fold up again. */
+  let nestOpen = false, nestTimer = null, nestBump = 0, eggGrow = 1;
+  const eggs = new Map(); // find id -> colour; the egg and its name tag match, and a find keeps its colour
+  bridge.on('live', (s) => { liveOn = !!s.on; if (mode === 'idle') { stir(); setPose('perk', 'rest'); } if (s.note) showStatus(s.note, 3200); if (!liveOn) renderShelf([]); });
+  bridge.on('shelf', (items) => renderShelf(items || []));
+  function renderShelf(items) {
+    if (items.some((it) => !eggs.has(it.id))) { nestBump = 1; eggGrow = 0; if (mode === 'idle' && c.pose !== 'doze') setPose('lay', 'rest'); }
+    shelfItems = items; if (!items.length) nestOpen = false;
+    for (const id of [...eggs.keys()]) if (!items.some((it) => it.id === id)) eggs.delete(id);
+    for (const it of items) if (!eggs.has(it.id)) eggs.set(it.id, ['red', 'yellow', 'blue'].find((k) => ![...eggs.values()].includes(k)) || 'red');
+    el.shelf.innerHTML = '';
+    if (items.length) { const h = document.createElement('div'); h.className = 'shelf-head'; h.textContent = 'Found while you work'; el.shelf.appendChild(h); }
+    for (const it of items) {
+      const chip = document.createElement('div'); chip.className = 'chip ' + eggs.get(it.id); chip.title = (it.reason ? it.reason + '\n' : '') + it.path;
+      const ext = document.createElement('span'); ext.className = 'cx'; ext.textContent = (it.ext || 'file').replace('.', '').toUpperCase().slice(0, 4);
+      const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = it.name;
+      const x = document.createElement('button'); x.className = 'x'; x.type = 'button'; x.textContent = '\u00d7'; x.title = 'Not useful';
+      chip.append(ext, nm, x);
+      chip.addEventListener('mousedown', (e) => e.stopPropagation());
+      chip.addEventListener('mouseup', (e) => {
+        if (e.button !== 0) return; e.stopPropagation();
+        if (x.contains(e.target)) { bridge.shelfDrop(it.id); return; }
+        presentFromShelf(it.id);
+      });
+      el.shelf.appendChild(chip);
+    }
+    placeShelf(); syncInteractive();
+  }
+  function placeShelf() {
+    const show = shelfItems.length > 0 && mode === 'idle' && nestOpen;
+    el.shelf.classList.toggle('hidden', !show);
+    if (!show) return;
+    const l = L();
+    el.shelf.style.right = (l.W - (l.standX - 34)) + 'px';
+    el.shelf.style.top = Math.max(8, Math.min(l.H - el.shelf.offsetHeight - 8, l.perchY - 6)) + 'px';
+  }
+  function peekNest() {
+    const on = mode === 'idle' && shelfItems.length > 0 && (hover || overNest(mouse.x, mouse.y) || (nestOpen && el.shelf.contains(document.elementFromPoint(mouse.x, mouse.y))));
+    if (on) { clearTimeout(nestTimer); nestTimer = null; if (!nestOpen) { nestOpen = true; placeShelf(); } }
+    else if (nestOpen && !nestTimer) nestTimer = setTimeout(() => { nestTimer = null; nestOpen = false; placeShelf(); syncInteractive(); }, 700); // time to cross the gap
+  }
+  /* Hand over something from the shelf: he already has it, so no trip, just the card. */
+  async function presentFromShelf(id) {
+    if (mode !== 'idle') return;
+    const p = await bridge.shelfTake(id); if (!p || mode !== 'idle') return;
+    trip = { mode: 'live', task: null, excludes: [], invited: false, id: Date.now(), proposal: p, alternativesLeft: 1 };
+    mode = 'present'; stir(); setPose('offer'); c.carrying = true; c.facing = -1; placeShelf();
+    const previewP = bridge.preview ? bridge.preview(p.id).catch(() => null) : null;
+    trip.previewP = previewP;
+    await wait(180);
+    showCard(p, p.reason, previewP); syncInteractive();
+  }
+  bridge.on('resize', () => resize());
+  bridge.on('undo', () => undo());
+  bridge.on('ask', () => { if (mode === 'waiting') lookAtIt(); else if (mode === 'idle' && !dragging) openAsk(); });
+  let lastSentMode = null;
+  setInterval(() => { if (mode !== lastSentMode) { lastSentMode = mode; if (bridge.mode) bridge.mode(mode); } }, 400);
+  bridge.on('settings', (s) => { if (s.tripPace) tripPace = s.tripPace; if (s.presentTimeoutSec) presentTimeoutSec = s.presentTimeoutSec; if (s.holdMin) holdMs = s.holdMin * 60000; if (s.eyelineFrac) { eyelineFrac = s.eyelineFrac; if (mode === 'idle') snapToPerch(); } });
+
+  // ---------- drawing ----------
+  function drawCreature(t) {
+    ctx.save(); ctx.translate(c.x, c.y); ctx.scale(c.scale, c.scale);
+    if (c.scale < 0.12) ctx.globalAlpha = Math.max(0, (c.scale - SPECK) / (0.12 - SPECK)); // distance haze
+    if (c.view === 'side') { ctx.scale(c.squeeze, 1); CR.drawBird(ctx, { facing: c.facing, rig: c.rig, pt: (performance.now() - c.poseAt) / 1000, flap: c.flap, carrying: c.carrying, blink: c.blink, squash: c.squash, lookDir: c.lookDir, t }); }
+    else CR.drawBirdDepth(ctx, { away: c.view === 'away', flap: c.flap, carrying: c.carrying, blink: c.blink, squeeze: c.squeeze, t });
+    ctx.restore();
+  }
+  function frame(now) {
+    requestAnimationFrame(frame);
+    tick(now);
+    if (mode === 'waiting' && hover && hoverSince && now - hoverSince > LOOK_MS) lookAtIt();
+    const still = (c.pose === 'rest' || c.pose === 'wait' || c.pose === 'doze') && tweens.size === 0 && puffs.length === 0 && feathers.length === 0 && glints.length === 0;
+    if (still && now - lastDraw < (c.pose === 'doze' ? 100 : 50)) return; // 20 fps at rest, 10 asleep
+    const dt = Math.min(0.05, (now - lastDraw) / 1000) || 0.016; lastDraw = now;
+    const t = (now - tStart) / 1000; const l = L();
+    c.nod = Math.max(0, c.nod - dt * 5);
+    c.rig = CR.ease(c.rig, c.pose, (now - c.poseAt) / 1000, t, dt, { flap: c.flap, nod: c.nod });
+    // look at the cursor when he's got nothing better to do; while he waits he keeps his eyes to himself
+    if (mode === 'idle' || mode === 'present') { const b = bodyCenter(); const target = mouse.x < 0 ? 0 : Math.max(-1, Math.min(1, (mouse.x - b.x) / 240)) * c.facing; c.lookDir += (target - c.lookDir) * 0.15; }
+    ctx.clearRect(0, 0, l.W, l.H);
+    for (let i = puffs.length - 1; i >= 0; i--) { const p = puffs[i]; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 40 * dt; p.life -= dt * 1.6; p.r += 7 * dt; if (p.life <= 0) puffs.splice(i, 1); else CR.drawPuff(ctx, p.x, p.y, p.r, p.life * 0.6); }
+    // the nest, then the perch, then him: his perch stays put while he's away, which is how you know he's looking
+    if (shelfItems.length) { nestBump = Math.max(0, nestBump - dt * 2); eggGrow = Math.min(1, eggGrow + dt * 2.2); ctx.save(); ctx.translate(l.standX + 2, l.perchY + 22); CR.drawNest(ctx, shelfItems.slice(0, 3).map((it) => CR.colors[eggs.get(it.id)]), Math.sin(nestBump * 14) * nestBump * 0.25, eggGrow); ctx.restore(); }
+    ctx.save(); ctx.translate(l.W - 2, l.perchY); CR.drawPerch(ctx, { live: liveOn, t }); ctx.restore();
+    for (let i = feathers.length - 1; i >= 0; i--) { const s = feathers[i]; s.vy = Math.min(38, s.vy + 90 * dt); s.x += (s.vx + Math.sin(now / 260 + i) * 22) * dt; s.y += s.vy * dt; s.rot += s.vr * dt; s.alpha -= dt * 0.75; if (s.alpha <= 0) feathers.splice(i, 1); else CR.drawFeather(ctx, s); }
+    for (let i = glints.length - 1; i >= 0; i--) { const g = glints[i]; g.life -= dt * 3.2; if (g.life <= 0) glints.splice(i, 1); else CR.drawGlint(ctx, g.x, g.y, g.life); }
+    if (c.visible) drawCreature(t);
+    if (mode === 'present' && !el.card.classList.contains('hidden')) positionCard();
+    reportZones(now);
+    if (!el.status.classList.contains('hidden') && !indexReady) { el.status.style.left = Math.max(8, l.standX - 66 - el.status.offsetWidth) + 'px'; el.status.style.top = (l.perchY - 50) + 'px'; }
+  }
+
+  // ---------- boot ----------
+  (async function boot() {
+    resize();
+    try {
+      const s = await bridge.getState();
+      indexReady = !!s.ready; docCount = s.count || 0; presentTimeoutSec = s.presentTimeoutSec || 14; tripPace = s.tripPace || 'brisk'; eyelineFrac = s.eyelineFrac || 0.22; holdMs = (s.holdMin || 10) * 60000; firstRun = !!s.firstRun;
+    } catch (e) { /* mock bridges may not implement everything */ }
+    snapToPerch();
+    if (!indexReady) { setPose('read'); showStatus('Reading your folders…', 0); }
+    if (firstRun) showHello();
+    requestAnimationFrame(frame);
+  })();
+
+  // expose a little for the demo page
+  window.__gofer = { runTrip, undo, state: () => mode, play: (n) => { if (mode !== 'idle' || !CR.PHASES[n]) return; stir(); setPose(n, 'rest'); if (!CR.PHASES[n].once) { clearTimeout(poseTimer); poseTimer = setTimeout(() => { if (c.pose === n) setPose('rest'); }, 6000); } }, pose: () => c.pose, setHoldMs: (ms) => { holdMs = ms; } };
+})();
+
+</script>
+<script>
+/* Demo page glue: a pretend document window. Switching documents changes the context; Dodo may go on his own. */
+(function () {
+  'use strict';
+  const g = window.gofer, S = g.demo.state;
+  const docs = [
+    { title: 'LANTERN_KEEPER_pitch.docx - Word', context: 'LANTERN KEEPER pitch', h: 'LANTERN//KEEPER — publisher pitch', body: ['The hook: you play a lighthouse keeper who restores old lenses to rescue ships.', 'Every rescue leaves a lens behind, and that lens becomes the next level.', 'Need: the palette notes and the original design doc before Monday.'] },
+    { title: 'Juniper & Rye sponsorship email - Gmail - Google Chrome', context: 'Juniper Rye sponsorship harvest market', h: 'Re: Juniper & Rye x Harvest Night Market', body: ['Hi, thanks for the overview. Can you send the stall layout and the activation budget?', 'We would want our name on the main stage between sets.'] },
+    { title: 'level_design_brainstorm.txt - Notepad', context: 'level design tidal steps brainstorm', h: 'Level design brainstorm', body: ['What if levels are steps, not rooms?', 'Each step down costs something you carried.'] }
+  ];
+  let cur = -1, autoTimer = null;
+  const $ = (id) => document.getElementById(id);
+  function show(i, auto) {
+    cur = i; const d = docs[i];
+    S.title = d.title; S.context = d.context;
+    $('doctitle').textContent = d.title;
+    $('docbody').innerHTML = '<h1></h1>' + d.body.map(() => '<p></p>').join('') + '<p class="dim">Give him a few seconds. If he thinks of something, he\u2019ll slip away and wait on his perch with it. Rest your pointer on him to see what it is.</p>';
+    $('docbody').querySelector('h1').textContent = d.h;
+    $('docbody').querySelectorAll('p:not(.dim)').forEach((p, k) => { p.textContent = d.body[k]; });
+    clearTimeout(autoTimer);
+    if (!auto) return;
+    autoTimer = setTimeout(() => { if (S.live) g.noticed(); else if (window.__gofer.state() === 'idle') g.emit('auto-trip', {}); }, S.live ? 1200 : 3500);
+  }
+  function openFile(d) {
+    S.title = d.name; $('doctitle').textContent = d.name + ' (opened by Dodo)';
+    $('docbody').innerHTML = '<h1></h1><p></p><p class="dim"></p>';
+    $('docbody').querySelector('h1').textContent = d.name;
+    $('docbody').querySelector('p').textContent = d.text;
+    $('docbody').querySelector('p.dim').textContent = d.dir;
+  }
+  $('btnSwitch').addEventListener('click', () => show((cur + 1) % docs.length, true));
+  $('btnAsk').addEventListener('click', () => g.emit('ask', {}));
+  g.on('open-doc', openFile);
+  g.on('tally', (t) => { $('tally').textContent = t.seen || t.unseen ? 'On his own: kept ' + t.kept + ' of ' + t.seen + ' you looked at' + (t.unseen ? ', ' + t.unseen + ' never looked at' : '') : 'On his own: nothing yet'; });
+  $('btnLive').addEventListener('click', () => { const on = !S.live; g.setLive(on); $('btnLive').setAttribute('aria-pressed', on); if (on) { clearTimeout(autoTimer); setTimeout(() => g.noticed(), 1500); } });
+  // every phase, on demand
+  const box = $('phases'), P = window.Creature.PHASES;
+  const flight = document.createElement('button'); flight.type = 'button'; flight.textContent = 'The whole flight'; flight.addEventListener('click', () => { if (window.__gofer.state() === 'idle') window.__gofer.runTrip('task', 'lantern palette', []); }); box.appendChild(flight);
+  for (const n of Object.keys(P)) { if (['fly', 'crouch', 'land', 'wait', 'offer', 'rest'].includes(n)) continue; const b = document.createElement('button'); b.type = 'button'; b.textContent = P[n].label; b.addEventListener('click', () => window.__gofer.play(n)); box.appendChild(b); }
+  $('btnPhases').addEventListener('click', () => { box.hidden = !box.hidden; $('btnPhases').setAttribute('aria-expanded', !box.hidden); });
+  show(0, true);
+})();
+
+</script>
+</body>
+</html>

@@ -1,5 +1,5 @@
 'use strict';
-/* Skitter — main process. Owns the overlay window, tray, context sensors and the human-readable log.
+/* Dodo — main process. Owns the overlay window, tray, context sensors and the human-readable log.
    All indexing, search, embeddings and learning live in the engine process (engine/worker.js). */
 const { app, BrowserWindow, screen, ipcMain, Tray, Menu, clipboard, shell, dialog, nativeImage, utilityProcess, globalShortcut } = require('electron');
 const path = require('path');
@@ -10,7 +10,7 @@ const { Log } = require('./log');
 const { Context } = require('./context');
 
 if (!app.requestSingleInstanceLock()) { app.quit(); }
-app.setAppUserModelId('com.mrinteractive.skitter');
+app.setAppUserModelId('com.mrinteractive.dodo');
 if (process.env.GOFER_USERDATA) app.setPath('userData', process.env.GOFER_USERDATA); // isolated runs (tests, CI)
 const IS_STORE = !!process.windowsStore;   // Microsoft Store build: the Store handles updates and start-up
 let update = { state: 'idle', version: null };
@@ -56,7 +56,7 @@ class EngineClient {
   constructor() { this.seq = 0; this.pending = new Map(); this.child = null; this.restarts = 0; }
   start(initArgs) {
     this.initArgs = initArgs;
-    this.child = utilityProcess.fork(path.join(__dirname, 'engine', 'worker.js'), [], { serviceName: 'Skitter Engine', stdio: 'pipe' });
+    this.child = utilityProcess.fork(path.join(__dirname, 'engine', 'worker.js'), [], { serviceName: 'Dodo Engine', stdio: 'pipe' });
     this.child.stdout && this.child.stdout.on('data', (d) => log.debug('[engine:stdout]', d.toString().trim()));
     this.child.stderr && this.child.stderr.on('data', (d) => { const s = d.toString().trim(); if (s && !/ExperimentalWarning|trace-warnings/.test(s)) log.debug('[engine:stderr]', s); });
     this.child.on('message', (m) => {
@@ -98,7 +98,7 @@ function createOverlay() {
     x: wa.x, y: wa.y, width: wa.width, height: wa.height,
     transparent: true, frame: false, alwaysOnTop: true, skipTaskbar: true, focusable: false,
     resizable: false, movable: false, minimizable: false, maximizable: false, fullscreenable: false,
-    hasShadow: false, show: false, title: 'Skitter', backgroundColor: '#00000000',
+    hasShadow: false, show: false, title: 'Dodo', backgroundColor: '#00000000',
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, backgroundThrottling: false, spellcheck: false }
   });
   win.setMenu(null);
@@ -131,23 +131,26 @@ function buildMenu() {
   const s = engineStats, sum = s.summary || {};
   const meaning = s.semantic === 'on' ? (s.chunks ? 'Meaning search: ' + pct(s.embeddedChunks / s.chunks) + ' of passages ready' : 'Meaning search: on')
     : s.semantic === 'off' ? 'Meaning search: off' : s.semantic === 'loading' ? 'Meaning search: getting ready…' : 'Meaning search unavailable (offline?)';
-  const auto = sum.byMode && sum.byMode.auto ? sum.byMode.auto : null;
+  const un = sum.uninvited || { seen: 0, kept: 0, unseen: 0 };
   const multi = screen.getAllDisplays().length > 1;
   return Menu.buildFromTemplate([
     { label: live.on ? 'End live session (' + liveSummary() + ')' : 'Start live session', accelerator: 'CommandOrControl+Alt+L', click: () => setLive(!live.on) },
     { type: 'separator' },
     { label: 'Fetch something…', click: () => send('ask', {}) },
+    { label: lastFind ? 'Bring back ' + lastFind : 'Bring back the last one', enabled: !!lastFind, click: () => send('undo', {}) },
     { type: 'separator' },
     { label: 'Go looking on his own', type: 'checkbox', checked: !!settings.get('autoMode'), click: (i) => settings.set('autoMode', i.checked) },
     { label: 'Search by meaning', type: 'checkbox', checked: !!settings.get('semantic'), click: (i) => { settings.set('semantic', i.checked); engine.call('setSemantic', { on: i.checked }).catch(() => {}); } },
     { label: 'Pace', submenu: [
-      { label: 'Brisk (~5 s trips)', type: 'radio', checked: settings.get('tripPace') !== 'stroll', click: () => { settings.set('tripPace', 'brisk'); pushSettings(); } },
-      { label: 'Stroll (~9 s trips)', type: 'radio', checked: settings.get('tripPace') === 'stroll', click: () => { settings.set('tripPace', 'stroll'); pushSettings(); } }] },
-    ...(multi ? [{ label: 'Move Skitter to the screen with the mouse', click: moveToCursorDisplay }] : []),
+      { label: 'Brisk (~2.5 s flights)', type: 'radio', checked: settings.get('tripPace') !== 'stroll', click: () => { settings.set('tripPace', 'brisk'); pushSettings(); } },
+      { label: 'Gliding (~4.5 s flights)', type: 'radio', checked: settings.get('tripPace') === 'stroll', click: () => { settings.set('tripPace', 'stroll'); pushSettings(); } }] },
+    ...(multi ? [{ label: 'Move Dodo to the screen with the mouse', click: moveToCursorDisplay }] : []),
     { type: 'separator' },
     { label: (s.scanning ? 'Reading folders… ' : '') + (s.count || 0).toLocaleString() + ' files indexed', enabled: false },
     { label: meaning, enabled: false },
-    { label: sum.total ? 'Kept ' + pct(sum.rate) + ' of ' + sum.total + ' fetches' + (auto ? ' · unassigned ' + pct(auto.kept / auto.total) : '') : 'No fetches yet', enabled: false },
+    { label: sum.total ? 'Kept ' + sum.kept + ' of ' + sum.total + ' fetches' : 'No fetches yet', enabled: false },
+    // the number that decides whether going on his own is worth it
+    { label: un.seen || un.unseen ? 'On his own: kept ' + un.kept + ' of the ' + un.seen + ' you looked at' + (un.unseen ? ' · ' + un.unseen + ' never looked at' : '') : 'On his own: nothing yet', enabled: false },
     { label: 'Context: ' + ({ events: 'live', polling: 'basic (titles only)', none: 'off' }[context.mode()] || context.mode()), enabled: false },
     // Store builds register a Windows startup task instead (toggle it in Task Manager › Startup apps)
     { label: 'Start with Windows', type: 'checkbox', visible: process.platform === 'win32' && !IS_STORE, checked: process.platform === 'win32' && !IS_STORE && app.getLoginItemSettings().openAtLogin, click: (i) => app.setLoginItemSettings({ openAtLogin: i.checked }) },
@@ -155,29 +158,30 @@ function buildMenu() {
     { label: 'Choose folders…', click: chooseFolders },
     { label: 'Rebuild index', click: () => engine.call('rescan', { full: true }).catch(() => {}) },
     { label: 'Keep a search log', type: 'checkbox', checked: !!settings.get('searchLog'), click: (i) => { settings.set('searchLog', i.checked); engine.call('setTrace', { file: traceFile() }).catch(() => {}); } },
-    { label: 'Open search log', enabled: !!settings.get('searchLog'), click: () => { const f = traceFile(); if (f && fs.existsSync(f)) shell.openPath(f); else dialog.showMessageBox({ message: 'No searches logged yet', detail: 'Send Skitter for something and the log will appear at\n' + f }); } },
+    { label: 'Open search log', enabled: !!settings.get('searchLog'), click: () => { const f = traceFile(); if (f && fs.existsSync(f)) shell.openPath(f); else dialog.showMessageBox({ message: 'No searches logged yet', detail: 'Send Dodo for something and the log will appear at\n' + f }); } },
+    { label: 'Erase what he\u2019s noted about me…', click: eraseNotes },
     { label: 'Open data folder', click: () => shell.openPath(app.getPath('userData')) },
     { type: 'separator' },
     ...(update.state === 'ready' ? [{ label: 'Restart to update to ' + update.version, click: () => setupUpdates.install && setupUpdates.install() }] : []),
-    { label: 'Skitter ' + app.getVersion() + (update.state === 'downloading' ? ' (downloading ' + update.version + '…)' : ''), enabled: false },
-    { label: 'Quit Skitter', click: () => app.quit() }
+    { label: 'Dodo ' + app.getVersion() + (update.state === 'downloading' ? ' (downloading ' + update.version + '…)' : ''), enabled: false },
+    { label: 'Quit Dodo', click: () => app.quit() }
   ]);
 }
 async function refreshStats() { try { engineStats = Object.assign(engineStats, await engine.call('stats', {}, 5000)); } catch (e) {} }
 function createTray() {
   tray = new Tray(trayIcon());
-  tray.setToolTip('Skitter: click to fetch, right-click for options');
+  tray.setToolTip('Dodo: click to fetch, right-click for options');
   tray.on('click', () => send('ask', {}));
   tray.on('right-click', async () => { await refreshStats(); tray.popUpContextMenu(buildMenu()); });
 }
 /* You point at the file you wanted; he explains why he didn't bring it, fixes what he can, and learns. */
 async function showMissedFile() {
-  const pick = await dialog.showOpenDialog({ title: lastRequest && lastRequest.task ? 'Which file did you want for \u201c' + lastRequest.task + '\u201d?' : 'Which file should Skitter have found?',
+  const pick = await dialog.showOpenDialog({ title: lastRequest && lastRequest.task ? 'Which file did you want for \u201c' + lastRequest.task + '\u201d?' : 'Which file should Dodo have found?',
     properties: ['openFile'], defaultPath: app.getPath('documents') });
   if (pick.canceled || !pick.filePaths.length) return;
   let res;
   try { res = await engine.call('diagnose', { path: pick.filePaths[0], request: lastRequest }, 60000); }
-  catch (e) { dialog.showMessageBox({ type: 'error', message: 'Skitter couldn\u2019t check that file.', detail: e.message }); return; }
+  catch (e) { dialog.showMessageBox({ type: 'error', message: 'Dodo couldn\u2019t check that file.', detail: e.message }); return; }
   log.debug('missed file', pick.filePaths[0], '→', res.verdict, res.rank || '');
   if (res.verdict === 'outside') {
     const r = await dialog.showMessageBox({ type: 'question', message: res.message, buttons: ['Add that folder', 'Not now'], defaultId: 0, cancelId: 1 });
@@ -185,13 +189,27 @@ async function showMissedFile() {
   } else dialog.showMessageBox({ type: 'info', message: res.message });
 }
 
+/* Rule 3: his notes are yours, so you can burn them. */
+async function eraseNotes() {
+  const r = await dialog.showMessageBox({ type: 'warning', buttons: ['Erase', 'Cancel'], defaultId: 1, cancelId: 1, message: 'Erase everything Dodo has noted about what you do?',
+    detail: 'This removes the history of files you opened, what he brought you, what you turned down, and his logs. It can\u2019t be undone.\n\nThe index of your files stays, and so does his general sense of what\u2019s useful, but he\u2019ll forget which files you said no to.' });
+  if (r.response !== 0) return;
+  try {
+    await engine.call('forget', {}, 60000);
+    const t = traceFile() || userFile('searches.log');
+    log.forget([t, t.replace(/(\.\w+)?$/, '.old$1')]);
+    proposalPaths.clear(); lastRequest = null; lastFind = null; live.seen.clear();
+    await refreshStats(); showStatus('Done. I\u2019ve forgotten all of it.');
+  } catch (e) { dialog.showMessageBox({ type: 'error', message: 'He couldn\u2019t erase his notes.', detail: e.message }); }
+}
+
 async function chooseFolders() {
-  const res = await dialog.showOpenDialog({ title: 'Folders Skitter may dig through (these replace the current list: ' + settings.get('roots').map((r) => path.basename(r)).join(', ') + ')', properties: ['openDirectory', 'multiSelections'], defaultPath: app.getPath('documents') });
+  const res = await dialog.showOpenDialog({ title: 'Folders Dodo may dig through (these replace the current list: ' + settings.get('roots').map((r) => path.basename(r)).join(', ') + ')', properties: ['openDirectory', 'multiSelections'], defaultPath: app.getPath('documents') });
   if (res.canceled || !res.filePaths.length) return;
   settings.set('roots', res.filePaths);
   engine.call('setRoots', { roots: res.filePaths }).catch(() => {});
 }
-function pushSettings() { send('settings', { presentTimeoutSec: settings.get('presentTimeoutSec'), eyelineFrac: settings.get('eyelineFrac'), tripPace: settings.get('tripPace') }); }
+function pushSettings() { send('settings', { holdMin: settings.get('holdMin'), presentTimeoutSec: settings.get('presentTimeoutSec'), eyelineFrac: settings.get('eyelineFrac'), tripPace: settings.get('tripPace') }); }
 
 // ---------- context → engine ----------
 async function onForeground(fg) {
@@ -199,7 +217,7 @@ async function onForeground(fg) {
   try {
     const p = await engine.call('resolveFile', { title: fg.title, recent: context.recent }, 5000);
     if (current.title === fg.title) { current.path = p || null; if (p) engine.call('opened', { path: p, ts: Date.now(), src: 'focus' }).catch(() => {}); }
-    log.debug('[fg]', fg.process, '|', fg.clean, p ? '→ ' + p : '');
+    if (process.env.GOFER_DEBUG) log.debug('[fg]', fg.process, '|', fg.clean, p ? '→ ' + p : ''); // rule 3: a list of every window you visit is not his to keep
   } catch (e) { /* engine busy or restarting */ }
 }
 function searchRequest(mode, extra) {
@@ -208,7 +226,7 @@ function searchRequest(mode, extra) {
     currentPath: current.title === snap.title ? current.path : null }, extra || {});
 }
 
-// ---------- unassigned trips: the search happens first, the walk only delivers it ----------
+// ---------- unassigned trips: the search happens first, the flight only delivers it ----------
 async function autoCheck() {
   if (live.on) return; // the live session does its own, faster checks
   if (!win || autoBusy || !settings.get('autoMode') || !engineStats.ready || rendererMode !== 'idle') return;
@@ -234,8 +252,8 @@ async function autoCheck() {
 
 // ---------- live session: he works alongside you ----------
 /* While it's on he follows each document you settle on and the text you're writing, and searches again whenever
-   either changes. A strong match gets a full trip (at most one every 90 s); a decent one goes quietly onto his shelf
-   (three chips beside him) for when you want it. Nothing is suggested twice in a session. */
+   either changes. A strong match gets a flight (at most one every 90 s), and he waits on his perch with it until you
+   look; a decent one goes quietly into his nest as an egg (three at most). Nothing is suggested twice in a session. */
 const LIVE = { settleMs: 5000, minGapMs: 10000, tripGapMs: 90000, idleEndMs: 30 * 60000, shelfMax: 3 };
 const live = { on: false, startedAt: 0, lastKey: '', lastSearchAt: 0, lastTripAt: 0, lastChangeAt: 0, busy: false, shelf: [], seen: new Set(), found: 0, kept: 0 };
 function liveSummary() {
@@ -251,16 +269,19 @@ function setLive(on) {
   } else {
     const note = 'Live session ended \u00b7 ' + liveSummary();
     log.debug('[live] ended', liveSummary());
-    live.on = false; live.shelf = [];
+    live.on = false; live.shelf.splice(0).forEach(unseen);
     send('shelf', []); send('live', { on: false, note });
   }
 }
+/* Into the nest. Whatever falls out the far side was never looked at, which is not a no. */
+function toNest(p) { live.shelf.unshift(p); live.shelf.splice(LIVE.shelfMax).forEach(unseen); }
+function unseen(p) { log.outcome(p.id, 'unseen'); engine.call('outcome', { id: p.id, outcome: 'unseen' }).catch(() => {}); }
 function pushShelf() { send('shelf', live.shelf.map((p) => ({ id: p.id, name: p.name, ext: p.ext, reason: p.reason, path: p.path }))); }
 async function liveCheck() {
   if (!win || live.busy || !engineStats.ready) return;
   const now = Date.now();
   if (now - live.lastChangeAt > LIVE.idleEndMs) { setLive(false); return; }
-  if (rendererMode !== 'idle') return;
+  if (rendererMode !== 'idle' && rendererMode !== 'waiting') return; // with his beak full he can still fill the nest
   const snap = context.snapshot();
   if (!snap.cleanTitle && !current.path) return;
   const key = snap.title + '|' + (snap.focusedText || '').slice(-200);
@@ -272,7 +293,7 @@ async function liveCheck() {
   try {
     const res = await engine.call('search', searchRequest('live', { exclude: [...live.seen] }), 15000);
     if (!live.on) return;
-    if (!res || !res.found) { log.debug('[live] nothing for', JSON.stringify(snap.cleanTitle || '')); return; }
+    if (!res || !res.found) { log.debug('[live] nothing for this document'); return; }
     const p = res.proposal, bar = res.threshold != null ? res.threshold : 0.5;
     if (live.seen.has(p.path)) return;
     if (p.prob >= bar && now - live.lastTripAt > LIVE.tripGapMs && rendererMode === 'idle') {
@@ -283,13 +304,23 @@ async function liveCheck() {
     } else if (p.prob >= Math.max(0.12, bar * 0.45)) {
       live.seen.add(p.path); live.found++;
       rememberProposal(p);
-      live.shelf.unshift(p); if (live.shelf.length > LIVE.shelfMax) live.shelf.length = LIVE.shelfMax;
-      log.debug('[live] shelf ←', p.name, 'p=' + p.prob, 'bar ' + bar);
+      toNest(p);
+      log.debug('[live] nest ←', p.name, 'p=' + p.prob, 'bar ' + bar);
       pushShelf();
     } else log.debug('[live] too weak:', p.name, 'p=' + p.prob, 'bar ' + bar);
   } catch (e) { log.debug('[live] search failed', e.message); }
   finally { live.busy = false; }
 }
+/* Undo: hand back an earlier find and strike out what you said about it. */
+let lastFind = null; // its name, for the menu
+ipcMain.on('gofer:past', (_e, name) => { lastFind = name; });
+ipcMain.handle('gofer:recall', async (_e, id) => {
+  const p = proposalPaths.get(id); if (!p) return null;
+  if (!fs.existsSync(p.path)) return { gone: true };
+  try { const r = await engine.call('withdraw', { id }); if (r.withdrawn) log.withdraw(p); log.debug('undo →', p.name, r.kept ? '(you had kept it; still counts as kept)' : r.exact ? '(verdict withdrawn, learning restored exactly)' : '(verdict withdrawn)'); }
+  catch (e) { log.debug('undo failed', e.message); return null; } // better no file than one he's still been taught to avoid
+  return p;
+});
 ipcMain.handle('gofer:shelf-take', (_e, id) => {
   const i = live.shelf.findIndex((p) => p.id === id); if (i < 0) return null;
   const [p] = live.shelf.splice(i, 1); pushShelf(); return p;
@@ -315,7 +346,7 @@ function rememberProposal(p) {
 }
 
 // ---------- IPC from the renderer ----------
-/* Click-through: the window ignores the mouse except over Skitter, his card and his text box.
+/* Click-through: the window ignores the mouse except over Dodo, his card and his text box.
    We decide that here by polling the cursor against the zones the renderer reports, instead of relying only on
    Windows forwarding mouse moves to a click-through window (which some setups never do). */
 let zones = [], rendererWants = false;
@@ -382,25 +413,25 @@ ipcMain.on('gofer:menu', async () => {
   buildMenu().popup({ window: win, callback: giveBackFocus });
 });
 ipcMain.on('gofer:ui', (_e, ui) => { if (ui && typeof ui.eyelineFrac === 'number') settings.set('eyelineFrac', ui.eyelineFrac); });
-ipcMain.handle('gofer:state', () => ({ ready: engineStats.ready, count: engineStats.count, presentTimeoutSec: settings.get('presentTimeoutSec'), eyelineFrac: settings.get('eyelineFrac'),
+ipcMain.handle('gofer:state', () => ({ ready: engineStats.ready, count: engineStats.count, holdMin: settings.get('holdMin'), presentTimeoutSec: settings.get('presentTimeoutSec'), eyelineFrac: settings.get('eyelineFrac'),
   tripPace: settings.get('tripPace'), firstRun: !!settings.get('firstRun'), autoMode: !!settings.get('autoMode') }));
 
 ipcMain.handle('gofer:fetch', async (_e, req) => {
   const mode = (req && req.mode) || 'task';
   try {
-    if ((mode === 'auto' || mode === 'live') && pendingAuto && Date.now() - pendingAuto.at < 120000 && !(req.exclude && req.exclude.length)) { const r = pendingAuto.res; pendingAuto = null; return r; }
+    if ((mode === 'auto' || mode === 'live') && !req.invited && pendingAuto && Date.now() - pendingAuto.at < 120000 && !(req.exclude && req.exclude.length)) { const r = pendingAuto.res; pendingAuto = null; return r; }
     pendingAuto = null;
-    const request = searchRequest(mode, { task: req.task || null, exclude: req.exclude || [] });
+    const request = searchRequest(mode, { task: req.task || null, exclude: req.exclude || [], invited: !!req.invited });
     if (mode === 'task') lastRequest = Object.assign({}, request, { exclude: [] });
     const res = await engine.call('search', request, 20000);
     if (res && res.found) rememberProposal(res.proposal);
-    log.debug('fetch', mode, JSON.stringify(res.query || ''), '→', res.found ? res.proposal.name + ' p=' + res.proposal.prob + ' (' + res.ms + 'ms)' : 'nothing');
+    log.debug('fetch', mode, mode === 'task' ? JSON.stringify(req.task || '') : '', '→', res.found ? res.proposal.name + ' p=' + res.proposal.prob + ' (' + res.ms + 'ms)' : 'nothing');
     return res;
   } catch (e) { log.debug('fetch failed', e.message); return { found: false, error: e.message }; }
 });
 
 /* A picture of the file for the card. Order: the file itself (photos), Windows' own thumbnail (what Explorer shows),
-   then what Skitter can render (PDF first page, the cover image saved inside Office files). Cached per file version. */
+   then what Dodo can render (PDF first page, the cover image saved inside Office files). Cached per file version. */
 const previewCache = new Map();
 const IMAGE_EXT = new Set(['.png', '.jpg', '.jpeg']);
 const RENDER_FIRST = new Set(['.pdf', '.docx', '.pptx', '.xlsx', '.odt', '.odp', '.ods']); // real page beats a generic icon
@@ -430,6 +461,8 @@ ipcMain.handle('gofer:preview', async (_e, id) => {
 ipcMain.handle('gofer:decide', async (_e, d) => {
   if (!d || !d.id) return;
   const p = proposalPaths.get(d.id);
+  // you never looked, and the session is still on: he sets it down in the nest instead of throwing it away
+  if (d.outcome === 'unseen' && live.on && p) { toNest(p); pushShelf(); return; }
   log.outcome(d.id, d.outcome);
   engine.call('outcome', { id: d.id, outcome: d.outcome }).catch((e) => log.debug('outcome failed', e.message));
   if (!p) return;
@@ -449,7 +482,7 @@ async function smokeTest() {
   const t0 = Date.now();
   const q = process.env.GOFER_SMOKE_QUERY || 'how much will the event cost to put on';
   js('window.__gofer.runTrip(\'task\', ' + JSON.stringify(q) + ', [], false)');
-  const plan = process.env.GOFER_SMOKE_PLAN ? JSON.parse(process.env.GOFER_SMOKE_PLAN) : [1200, 2400, 3600];
+  const plan = process.env.GOFER_SMOKE_PLAN ? JSON.parse(process.env.GOFER_SMOKE_PLAN) : [190, 330, 480, 620, 1250, 1450, 1650, 1900, 2100];
   for (let i = 0; i < plan.length; i++) { await sleep(Math.max(0, plan[i] - (Date.now() - t0))); await shot(String(i + 1).padStart(2, '0') + '-t' + plan[i]); }
   for (let i = 0; i < 40 && rendererMode !== 'present'; i++) await sleep(100);
   log.debug('[smoke] presenting after', Date.now() - t0, 'ms; mode', rendererMode);
@@ -457,38 +490,92 @@ async function smokeTest() {
   await sleep(1500); await shot('08-preview');
   await js("document.getElementById('card').classList.add('wide')"); await sleep(600); await shot('09-wide');
   await js("(() => { const k = document.getElementById('cardName'); for (const t of ['mousedown', 'mouseup']) k.dispatchEvent(new MouseEvent(t, { bubbles: true, button: 0 })); })()");
-  await sleep(800);
+  await sleep(1600);
+  // ---- his own idea: he must wait on the perch, stay quiet, and open up only when looked at ----
+  const until = async (m, n) => { for (let i = 0; i < (n || 80) && rendererMode !== m; i++) await sleep(100); return rendererMode === m; };
+  const cardHidden = () => js("document.getElementById('card').classList.contains('hidden') && document.getElementById('status').classList.contains('hidden')");
+  const point = (x, y) => win.webContents.sendInputEvent({ type: 'mouseMove', x: Math.round(x), y: Math.round(y) });
+  const him = () => [zones[0][0] + 36, zones[0][1] + 36];
+  const skip = [];
+  const uninvited = async () => {
+    const res = await engine.call('search', { mode: 'live', title: 'notes', cleanTitle: 'card combination game rules', focusedText: '', clip: '', currentPath: null, exclude: skip.slice() }, 15000);
+    if (!res.found) return null; skip.push(res.proposal.path); rememberProposal(res.proposal); return res;
+  };
+  let res = await uninvited(); pendingAuto = { res, at: Date.now() }; point(300, 500); send('auto-trip', { live: true });
+  await sleep(420); await shot('10-slips-out');
+  const landed = await until('waiting'); await sleep(2500);
+  log.debug('[smoke] uninvited: landed', landed, 'quiet', await cardHidden(), 'mode', rendererMode); await shot('11-waiting');
+  { const [x, y] = him(); point(x, y); await sleep(120); point(300, 500); await sleep(700); }
+  log.debug('[smoke] brushed past: still waiting', rendererMode === 'waiting');
+  { const [x, y] = him(); point(x, y); await sleep(100); point(x + 1, y); }
+  log.debug('[smoke] looked: card open', await until('present', 20)); await sleep(700); await shot('12-looked');
+  await js("(() => { const k = document.getElementById('cardNo'); for (const t of ['mousedown', 'mouseup']) k.dispatchEvent(new MouseEvent(t, { bubbles: true, button: 0 })); })()");
+  log.debug('[smoke] said no: back to rest', await until('idle', 30)); await sleep(500); await shot('13-no-thanks');
+  await js('window.__gofer.setHoldMs(1500)'); point(300, 500); await sleep(2600);
+  res = await uninvited(); if (res) { pendingAuto = { res, at: Date.now() }; send('auto-trip', { live: true }); log.debug('[smoke] never looked: he landed', await until('waiting')); log.debug('[smoke] never looked: put away', await until('idle', 40)); }
+  // ---- undo: "not this one", then "actually, go back" ----
+  const press = (id) => js("(() => { const k = document.getElementById('" + id + "'); for (const t of ['mousedown', 'mouseup']) k.dispatchEvent(new MouseEvent(t, { bubbles: true, button: 0 })); })()");
+  const nameOf = () => js("document.getElementById('cardName').textContent"), noVerdict = async (n) => { const h = await engine.call('history', { limit: 50 }); return !h.some((r) => r.outcome === 'retry' && path.basename(r.path) === n); };
+  await js("window.__gofer.setHoldMs(600000)"); js("window.__gofer.runTrip('task', 'rules for the game', [])"); await sleep(1000); await until('present', 60); await sleep(500);
+  const first = await nameOf(); const w0 = (await engine.call('stats')).ranker;
+  await press('cardRetry'); await sleep(1200); await until('present', 60); await sleep(700); const second = await nameOf(); await shot('16-second-try');
+  const marked = !(await noVerdict(first));
+  await press('cardUndo'); await sleep(300); await shot('17-double-take'); await sleep(900); await until('present', 60); await sleep(700); const third = await nameOf(); await shot('18-back-again');
+  log.debug('[smoke] undo: brought back', first !== second && third === first, 'was marked', marked, 'mark gone', await noVerdict(first), 'learning restored', JSON.stringify((await engine.call('stats')).ranker) === JSON.stringify(w0), first, second, third);
+  await js("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))"); await until('idle', 30); await sleep(1500);
+  // ---- the nest ----
+  skip.length = 0; setLive(true);
+  for (let i = 0; i < 3; i++) { const r = await uninvited(); if (r) toNest(r.proposal); } pushShelf(); await sleep(900); await shot('14-nest');
+  log.debug('[smoke] nest: eggs', live.shelf.length, 'names hidden', await js("document.getElementById('shelf').classList.contains('hidden')"));
+  { const [x, y] = him(); point(x, y); await sleep(500); await shot('15-nest-open'); }
+  log.debug('[smoke] nest: names shown on look', !(await js("document.getElementById('shelf').classList.contains('hidden')")));
+  setLive(false); await sleep(600);
   await refreshStats();
   log.debug('[smoke] stats', JSON.stringify({ count: engineStats.count, semantic: engineStats.semantic, embedded: engineStats.embeddedChunks, summary: engineStats.summary }));
   app.quit();
 }
 
 // ---------- boot ----------
-/* Skitter used to be called Gofer: carry over its data (index, learning, settings) and remove the old install once. */
-function migrateFromGofer() {
+/* Dodo used to be called Skitter, and before that Gofer. On his first launch he picks up where the old one left off:
+   index, learning and settings move over, "start with Windows" keeps whatever you had chosen, and the old copy is
+   uninstalled. Runs once: a data folder that already holds gofer.db is never touched. */
+const OLD_NAMES = ['Skitter', 'Gofer'];
+const RUN_KEY = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run';
+let carriedAutostart = null; // null: nothing carried over; true/false: the old copy's choice
+function migrateFromOldNames() {
   if (process.env.GOFER_USERDATA) return;
   try {
     const { execFileSync, spawn } = require('child_process');
-    const oldDir = path.join(app.getPath('appData'), 'Gofer'), newDir = app.getPath('userData');
-    if (!fs.existsSync(oldDir) || fs.existsSync(path.join(newDir, 'gofer.db'))) return;
-    if (process.platform === 'win32') { try { execFileSync('taskkill', ['/IM', 'Gofer.exe', '/F'], { stdio: 'ignore', windowsHide: true }); } catch (e) {} }
+    const newDir = app.getPath('userData'), win32 = process.platform === 'win32';
+    const old = OLD_NAMES.find((n) => fs.existsSync(path.join(app.getPath('appData'), n, 'gofer.db')));
+    if (!old || fs.existsSync(path.join(newDir, 'gofer.db'))) return;
+    const oldDir = path.join(app.getPath('appData'), old);
+    if (win32 && app.isPackaged) for (const n of OLD_NAMES) { try { execFileSync('taskkill', ['/IM', n + '.exe', '/F'], { stdio: 'ignore', windowsHide: true }); } catch (e) {} }
     fs.mkdirSync(newDir, { recursive: true });
     for (const f of fs.readdirSync(oldDir)) {
       const from = path.join(oldDir, f), to = path.join(newDir, f);
       if (fs.existsSync(to)) continue;
-      try { fs.renameSync(from, to); } catch (e) { try { fs.cpSync(from, to, { recursive: true }); } catch (_) {} }
+      // run from source, he only borrows a copy: the installed app keeps its own data
+      try { if (!app.isPackaged) throw new Error('copy'); fs.renameSync(from, to); } catch (e) { try { fs.cpSync(from, to, { recursive: true }); } catch (_) {} }
     }
-    const oldUninstaller = path.join(process.env.LOCALAPPDATA || '', 'Programs', 'Gofer', 'Uninstall Gofer.exe');
-    if (process.platform === 'win32' && app.isPackaged && fs.existsSync(oldUninstaller)) spawn(oldUninstaller, ['/S'], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+    if (!win32 || !app.isPackaged) return;
+    carriedAutostart = false;
+    for (const n of OLD_NAMES) for (const v of [n, 'electron.app.' + n, 'com.mrinteractive.' + n.toLowerCase()]) {
+      try { execFileSync('reg', ['query', RUN_KEY, '/v', v], { stdio: 'ignore', windowsHide: true }); carriedAutostart = true; execFileSync('reg', ['delete', RUN_KEY, '/v', v, '/f'], { stdio: 'ignore', windowsHide: true }); } catch (e) {}
+    }
+    for (const n of OLD_NAMES) {
+      const un = path.join(process.env.LOCALAPPDATA || '', 'Programs', n, 'Uninstall ' + n + '.exe');
+      if (fs.existsSync(un)) spawn(un, ['/S'], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+    }
   } catch (e) { /* best effort */ }
 }
 
 app.whenReady().then(async () => {
   try {
-    migrateFromGofer();
+    migrateFromOldNames();
     settings = new Settings(userFile('settings.json'));
     log = new Log(app.getPath('userData'));
-    log.debug('Skitter starting', app.getVersion(), process.platform, 'userData=' + app.getPath('userData'));
+    log.debug('Dodo starting', app.getVersion(), process.platform, 'userData=' + app.getPath('userData'));
     { // Windows' own idea of Documents / Desktop / Downloads, which follows OneDrive redirection; replaces the old guessed default
       const home = require('os').homedir();
       const legacy = [path.join(home, 'Documents'), path.join(home, 'Desktop')];
@@ -524,13 +611,14 @@ app.whenReady().then(async () => {
     try { globalShortcut.register('CommandOrControl+Alt+L', () => setLive(!live.on)); } catch (e) { log.debug('live shortcut unavailable', e.message); }
     setupUpdates();
     setInterval(() => engine.call('rescan', {}).catch(() => {}), 6 * 3600 * 1000); // safety net behind the folder watcher
+    if (carriedAutostart != null && !IS_STORE && !process.env.GOFER_SMOKE) app.setLoginItemSettings({ openAtLogin: carriedAutostart });
     if (settings.get('firstRun')) {
       if (process.platform === 'win32' && app.isPackaged && !IS_STORE && !process.env.GOFER_SMOKE) app.setLoginItemSettings({ openAtLogin: true }); // a desktop companion should be there when you log in; untick in the menu
       setTimeout(() => settings.set('firstRun', false), 15000);
     }
   } catch (e) {
     try { log.debug('boot failed', e.stack || e.message); } catch (_) {}
-    dialog.showErrorBox('Skitter could not start', String(e.stack || e.message)); app.quit();
+    dialog.showErrorBox('Dodo could not start', String(e.stack || e.message)); app.quit();
   }
 });
 

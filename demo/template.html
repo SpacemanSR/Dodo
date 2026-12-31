@@ -1,25 +1,30 @@
-<title>Skitter Demo</title>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Dodo Demo</title>
+<meta name="claude:search" content="A playable demo of Dodo, a small red, blue and yellow desktop bird who fetches files. Send him for something, switch the pretend document so he goes looking on his own, start a live session to fill his nest, undo a refusal, or play every one of his animations. Shown as a mock desktop with a document window on the left and the bird on his perch at the right edge.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="claude:viewport-fit-sides" content="cover">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Nunito:wght@400;600;700&display=swap">
 <style>
 /* Layout: a faux desktop fills the viewport; the creature overlay (canvas + card + bubbles) floats over it,
    using the right edge as its road exactly as the Windows build does. */
 :root {
-  --wall-a: #cfd9e6; --wall-b: #e9eef4; --wall-c: #f6f1e7;
-  --win: #fbfaf7; --win-fg: #2a2520; --win-dim: #7a7267; --win-bar: #ebe6dc; --win-edge: rgba(40,30,20,0.18);
-  --ctl: rgba(255,255,255,0.78); --ctl-fg: #2a2520; --ctl-edge: rgba(40,30,20,0.16); --ctl-accent: #c48a2c;
-  --font-display: "Fraunces", Georgia, "Times New Roman", serif;
-  --font-body: "Nunito", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --wall-a: #cfdcf3; --wall-b: #e6edf9; --wall-c: #f4f7fd;
+  --win: #ffffff; --win-fg: #17233f; --win-dim: #5e6b86; --win-bar: #eef2fa; --win-edge: rgba(23,35,63,0.16);
+  --ctl: rgba(255,255,255,0.86); --ctl-fg: #17233f; --ctl-edge: rgba(23,35,63,0.18); --ctl-accent: #2e72e8;
+  --font-display: "Segoe UI Variable Display", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-body: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
 }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
-  --wall-a: #1c2230; --wall-b: #232b3a; --wall-c: #2c2a33;
-  --win: #1f1d1b; --win-fg: #ece6da; --win-dim: #a39b8e; --win-bar: #2a2724; --win-edge: rgba(255,255,255,0.12);
-  --ctl: rgba(30,27,24,0.82); --ctl-fg: #ece6da; --ctl-edge: rgba(255,255,255,0.14); --ctl-accent: #f1c86b;
+  --wall-a: #121a2e; --wall-b: #1b2540; --wall-c: #25304f;
+  --win: #18213a; --win-fg: #eaf0fc; --win-dim: #a3b0cc; --win-bar: #202b49; --win-edge: rgba(255,255,255,0.13);
+  --ctl: rgba(24,33,58,0.9); --ctl-fg: #eaf0fc; --ctl-edge: rgba(255,255,255,0.18); --ctl-accent: #8db8ff;
   color-scheme: dark; } }
 :root[data-theme="dark"] {
-  --wall-a: #1c2230; --wall-b: #232b3a; --wall-c: #2c2a33;
-  --win: #1f1d1b; --win-fg: #ece6da; --win-dim: #a39b8e; --win-bar: #2a2724; --win-edge: rgba(255,255,255,0.12);
-  --ctl: rgba(30,27,24,0.82); --ctl-fg: #ece6da; --ctl-edge: rgba(255,255,255,0.14); --ctl-accent: #f1c86b;
+  --wall-a: #121a2e; --wall-b: #1b2540; --wall-c: #25304f;
+  --win: #18213a; --win-fg: #eaf0fc; --win-dim: #a3b0cc; --win-bar: #202b49; --win-edge: rgba(255,255,255,0.13);
+  --ctl: rgba(24,33,58,0.9); --ctl-fg: #eaf0fc; --ctl-edge: rgba(255,255,255,0.18); --ctl-accent: #8db8ff;
   color-scheme: dark; }
 
 html, body { height: 100%; margin: 0; overflow: hidden; }
@@ -52,6 +57,11 @@ body { background: linear-gradient(160deg, var(--wall-a), var(--wall-b) 55%, var
 .controls .tally { font-size: 12px; color: var(--ctl-fg); opacity: 0.8; padding: 6px 10px; background: var(--ctl); border: 1px solid var(--ctl-edge); border-radius: 999px; font-variant-numeric: tabular-nums; }
 .intro { position: fixed; top: max(12px, env(safe-area-inset-top, 0px)); left: max(16px, env(safe-area-inset-left, 0px)); right: 90px; z-index: 3; font-size: 12.5px; color: var(--win-fg); opacity: 0.85; display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
 .intro b { font-family: var(--font-display); font-size: 17px; font-weight: 700; }
+.phases { position: fixed; left: max(16px, env(safe-area-inset-left, 0px)); bottom: calc(max(14px, env(safe-area-inset-bottom, 0px)) + 46px); z-index: 3; max-width: min(620px, calc(100vw - 32px)); display: flex; flex-wrap: wrap; gap: 6px; }
+.phases[hidden] { display: none; }
+.phases button { font: 600 12px var(--font-body); color: var(--ctl-fg); background: var(--ctl); border: 1px solid var(--ctl-edge); border-radius: 8px; padding: 6px 10px; cursor: pointer; }
+.phases button:hover { border-color: var(--ctl-accent); } .phases button:focus-visible { outline: 2px solid var(--ctl-accent); outline-offset: 2px; }
+.controls button[aria-pressed="true"], .controls button[aria-expanded="true"] { background: var(--ctl-accent); color: var(--win); border-color: var(--ctl-accent); }
 .toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: max(60px, calc(env(safe-area-inset-bottom, 0px) + 60px)); z-index: 7; background: var(--ctl); color: var(--ctl-fg); border: 1px solid var(--ctl-edge); border-radius: 10px; padding: 8px 12px; font-size: 13px; opacity: 0; transition: opacity 200ms; pointer-events: none; max-width: calc(100vw - 40px); }
 .toast.show { opacity: 1; }
 @media (prefers-reduced-motion: reduce) { #card, .toast { transition: none; } }
@@ -63,33 +73,43 @@ body { background: linear-gradient(160deg, var(--wall-a), var(--wall-b) 55%, var
 html { background: var(--wall-b); }
 body { background: linear-gradient(160deg, var(--wall-a), var(--wall-b) 55%, var(--wall-c)); }
 </style>
-
+</head>
+<body>
 <div id="desktop">
-  <div class="intro"><b>Skitter</b><span>a creature that fetches the file you were about to go looking for</span></div>
+  <div class="intro"><b>Dodo</b><span>He flies off for the file you were about to go looking for, and waits until you look.</span></div>
   <div class="window" id="docwin">
     <div class="titlebar"><span class="t" id="doctitle"></span><span class="dots">–▢✕</span></div>
     <div class="doc" id="docbody"></div>
   </div>
+  <div class="phases" id="phases" hidden></div>
   <div class="controls">
-    <button id="btnAsk" type="button">Send Skitter for something</button>
+    <button id="btnAsk" type="button">Send him for something</button>
     <button id="btnSwitch" type="button">Switch document</button>
-    <span class="tally" id="tally">0 fetches</span>
+    <button id="btnLive" type="button" aria-pressed="false">Live session</button>
+    <button id="btnPhases" type="button" aria-expanded="false" aria-controls="phases">See every animation</button>
+    <span class="tally" id="tally">On his own: nothing yet</span>
   </div>
   <div class="toast" id="toast"></div>
 </div>
 
 <canvas id="stage"></canvas>
 <div id="hello" class="bubble hidden">
-  <div class="bubble-body">Tap me to send me for something.<br><span class="dim">On Windows: right-click me for settings, drag me to move my spot.</span></div>
+  <div class="bubble-body">Click me to send me for something.<br><span class="dim">Drag me to move my spot. On Windows, right-click for settings.</span></div>
 </div>
+
 <div id="ask" class="bubble hidden">
   <div class="bubble-body">
     <input id="askInput" type="text" placeholder="What should I fetch?" autocomplete="off" spellcheck="false">
     <div class="hint">Enter to send · Esc to cancel</div>
   </div>
 </div>
+
 <div id="status" class="pill hidden"></div>
+
+<div id="shelf" class="hidden"></div>
+
 <div id="card" class="hidden">
+  <div id="cardPreview" class="preview hidden"><img id="cardImg" alt=""><div id="cardPreviewNote" class="preview-note hidden"></div></div>
   <div class="card-head">
     <div id="cardIcon" class="ext">TXT</div>
     <div class="card-title">
@@ -100,8 +120,10 @@ body { background: linear-gradient(160deg, var(--wall-a), var(--wall-b) 55%, var
   <div id="cardReason" class="reason hidden"></div>
   <div id="cardSnippet" class="snippet"></div>
   <div id="cardTerms" class="terms"></div>
+  <button id="cardUndo" class="undo hidden" type="button"></button>
   <div class="card-foot">
-    <span>tap to open</span><span class="sep">·</span><span>tap me to try another</span><span class="sep">·</span><span>ignore to dismiss</span>
+    <span>click to open</span><span class="sep">·</span><span>right-click to show in folder</span>
+    <span class="answers"><button id="cardNo" class="retry hidden" type="button">No thanks</button><button id="cardRetry" class="retry" type="button">Not this one</button></span>
   </div>
   <div class="timer"><div id="cardTimer" class="timer-fill"></div></div>
 </div>
@@ -118,3 +140,5 @@ body { background: linear-gradient(160deg, var(--wall-a), var(--wall-b) 55%, var
 <script>
 {{DEMO}}
 </script>
+</body>
+</html>

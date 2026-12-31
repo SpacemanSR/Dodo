@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:;">
-  <title>Skitter</title>
+  <title>Dodo</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -36,9 +36,10 @@
     <div id="cardReason" class="reason hidden"></div>
     <div id="cardSnippet" class="snippet"></div>
     <div id="cardTerms" class="terms"></div>
+    <button id="cardUndo" class="undo hidden" type="button"></button>
     <div class="card-foot">
       <span>click to open</span><span class="sep">·</span><span>right-click to show in folder</span>
-      <button id="cardRetry" class="retry" type="button">Not this one</button>
+      <span class="answers"><button id="cardNo" class="retry hidden" type="button">No thanks</button><button id="cardRetry" class="retry" type="button">Not this one</button></span>
     </div>
     <div class="timer"><div id="cardTimer" class="timer-fill"></div></div>
   </div>

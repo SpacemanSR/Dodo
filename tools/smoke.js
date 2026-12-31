@@ -1,7 +1,7 @@
 'use strict';
-/* Launch the packaged app in an isolated data folder, let it index the test fixtures, send Skitter on a
+/* Launch the packaged app in an isolated data folder, let it index the test fixtures, send Dodo on a
    meaning-only fetch, and check what came back. Saves screenshots for the run artifacts.
-     node tools/smoke.js [path to Skitter.exe]     (default: release/win-unpacked/Skitter.exe)
+     node tools/smoke.js [path to Dodo.exe]     (default: release/win-unpacked/Dodo.exe)
      node tools/smoke.js --dev                   (run from source with the local Electron) */
 const { spawn } = require('child_process');
 const path = require('path');
@@ -10,7 +10,7 @@ const os = require('os');
 
 const ROOT = path.join(__dirname, '..');
 const dev = process.argv.includes('--dev');
-const exe = dev ? null : (process.argv[2] || path.join(ROOT, 'release', 'win-unpacked', 'Skitter.exe'));
+const exe = dev ? null : (process.argv[2] || path.join(ROOT, 'release', 'win-unpacked', 'Dodo.exe'));
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'gofer-smoke-'));
 const shots = path.join(ROOT, 'smoke-shots');
 fs.mkdirSync(shots, { recursive: true });
@@ -38,13 +38,22 @@ child.on('exit', (code) => {
   const grab = (re) => lines.filter((l) => re.test(l)).map((l) => l.slice(25));
   console.log('\n--- what happened ---');
   grab(/engine init|scan done|embedder|context helper|\[ctx\]|fetch task|presenting after|\[smoke\] stats|failed|error/i).slice(0, 40).forEach((l) => console.log('  ' + l));
+  const saw = (re) => re.test(log);
   const checks = [
     ['engine started and indexed the fixtures', /scan done: 1\d docs/.test(log)],
     ['meaning search loaded the bundled model', /embedder ready/.test(log)],
     ['meaning-only request found the budget', /fetch task .*→ market_budget\.xlsx/.test(log)],
     ['card was presented', /presenting after \d+ ms; mode present/.test(log)],
     ['the fetch was kept and logged for learning', /"kept":1/.test(log)],
-    ['PDF text was read inside the app (not just its name)', (() => { try { const { DatabaseSync } = require('node:sqlite'); const db = new DatabaseSync(path.join(work, 'data', 'gofer.db'), { readOnly: true }); const r = db.prepare("SELECT MIN(content) c, COUNT(*) n FROM docs WHERE ext = '.pdf'").get(); db.close(); return r.n > 0 && r.c === 1; } catch (e) { return false; } })()]
+    ['PDF text was read inside the app (not just its name)', (() => { try { const { DatabaseSync } = require('node:sqlite'); const db = new DatabaseSync(path.join(work, 'data', 'gofer.db'), { readOnly: true }); const r = db.prepare("SELECT MIN(content) c, COUNT(*) n FROM docs WHERE ext = '.pdf'").get(); db.close(); return r.n > 0 && r.c === 1; } catch (e) { return false; } })()],
+    ['rule 1: an uninvited find lands and stays quiet', saw(/uninvited: landed true quiet true mode waiting/)],
+    ['rule 1: brushing past him opens nothing', saw(/brushed past: still waiting true/)],
+    ['rule 1: looking at him opens the card', saw(/looked: card open true/)],
+    ['rule 1: never looked at, he puts it away', saw(/never looked: put away true/)],
+    ['rule 1: the nest shows eggs, not names, until you look', saw(/nest: eggs [1-3] names hidden true/) && saw(/nest: names shown on look true/)],
+    ['rule 2: "No thanks" sends him back to rest, not off again', saw(/said no: back to rest true/)],
+    ['undo brings the last file back, unmarked, with his learning restored', saw(/undo: brought back true was marked true mark gone true learning restored true/)],
+    ['the count keeps "never looked at" apart from "no"', (() => { const m = log.match(/"uninvited":\{"seen":(\d+),"kept":(\d+),"unseen":(\d+)/); return !!m && +m[1] === 1 && +m[2] === 0 && +m[3] >= 1; })()]
   ];
   console.log('\n--- checks ---');
   let ok = true;

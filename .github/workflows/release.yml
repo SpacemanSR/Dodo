@@ -1,4 +1,4 @@
-# Skitter release pipeline (Windows).
+# Dodo release pipeline (Windows).
 #   Push to main / open a PR  → test + build, artifacts attached to the run (nothing published)
 #   Push a tag like v0.3.0     → test + build + sign + publish the GitHub Release (auto-update source)
 #                                + Microsoft Store package when the STORE_* variables are set
@@ -92,6 +92,9 @@ jobs:
       - name: Findability tests
         run: node tools/test-findability.js tests/fixtures model
 
+      - name: Manners tests (refusals, undo, privacy; see docs/behavior.md)
+        run: node tools/test-manners.js tests/fixtures model
+
       - name: Ranking quality gate
         run: node tools/eval.js --roots tests/fixtures/Documents,tests/fixtures/Desktop --cases tools/cases/fixtures.json --model model --min-top1 0.85
 
@@ -108,20 +111,20 @@ jobs:
         run: node tools/build-win.js --publish ${{ (startsWith(github.ref, 'refs/tags/v') || inputs.publish) && 'always' || 'never' }}
 
       - name: Smoke test the packaged app
-        run: node tools/smoke.js release/win-unpacked/Skitter.exe
+        run: node tools/smoke.js release/win-unpacked/Dodo.exe
 
       - name: Click test (real mouse and keyboard on the packaged app)
         timeout-minutes: 5
         shell: powershell
-        run: powershell -NoProfile -ExecutionPolicy Bypass -File tools/click-test.ps1 -Exe release/win-unpacked/Skitter.exe
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tools/click-test.ps1 -Exe release/win-unpacked/Dodo.exe
 
       - name: Check the signature
         if: env.AZURE_SIGNING_ACCOUNT != ''
         shell: pwsh
         run: |
-          $sig = Get-AuthenticodeSignature "release/win-unpacked/Skitter.exe"
-          Write-Host "Skitter.exe: $($sig.Status) — $($sig.SignerCertificate.Subject)"
-          if ($sig.Status -ne 'Valid') { throw "Skitter.exe is not validly signed" }
+          $sig = Get-AuthenticodeSignature "release/win-unpacked/Dodo.exe"
+          Write-Host "Dodo.exe: $($sig.Status) — $($sig.SignerCertificate.Subject)"
+          if ($sig.Status -ne 'Valid') { throw "Dodo.exe is not validly signed" }
           Get-ChildItem release/*.exe | ForEach-Object { $s = Get-AuthenticodeSignature $_.FullName; Write-Host "$($_.Name): $($s.Status)"; if ($s.Status -ne 'Valid') { throw "$($_.Name) is not validly signed" } }
 
       - name: Build Microsoft Store package

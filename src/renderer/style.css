@@ -1,11 +1,13 @@
 :root {
-  --panel: rgba(28, 25, 22, 0.95);
-  --panel-edge: rgba(255, 255, 255, 0.08);
-  --ink: #f3ede2;
-  --ink-dim: rgba(243, 237, 226, 0.6);
-  --accent: #f1c86b;
-  --accent-ink: #2b2113;
-  --mark: rgba(241, 200, 107, 0.28);
+  --panel: rgba(18, 26, 48, 0.96);
+  --panel-edge: rgba(255, 255, 255, 0.10);
+  --ink: #f3f6fd;
+  --ink-dim: rgba(226, 234, 252, 0.68);
+  --accent: #fdc41f;
+  --red: #e8412f;
+  --blue: #2e72e8;
+  --accent-ink: #17233f;
+  --mark: rgba(253, 196, 31, 0.26);
   --font: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
 }
 * { box-sizing: border-box; }
@@ -16,14 +18,16 @@ body { font-family: var(--font); color: var(--ink); -webkit-user-select: none; u
 #stage.grab { cursor: grabbing; }
 .hidden { display: none !important; }
 
-/* live session shelf: what he found but didn't make a trip for */
+/* the nest, opened: what he found while you worked. Folded away until you look (see behavior.md, rule 1) */
 #shelf { position: fixed; z-index: 4; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
 .chip { display: flex; align-items: center; gap: 8px; max-width: 250px; background: var(--panel); border: 1px solid var(--panel-edge);
   border-radius: 10px; padding: 6px 6px 6px 8px; font-size: 12.5px; color: var(--ink); cursor: pointer;
   filter: drop-shadow(0 4px 10px rgba(0,0,0,0.3)); animation: chipIn 320ms cubic-bezier(.2,1.4,.3,1); }
-.chip:hover { border-color: rgba(241,200,107,0.55); }
+.chip:hover { border-color: rgba(253,196,31,0.6); }
 .chip .cx { flex: none; font-size: 9.5px; font-weight: 700; letter-spacing: .04em; color: var(--accent-ink); background: var(--accent); border-radius: 4px; padding: 2px 4px; }
-.shelf-head { font-size: 10.5px; letter-spacing: .05em; text-transform: uppercase; color: rgba(120, 235, 160, 0.85); padding-right: 4px; text-shadow: 0 1px 3px rgba(0,0,0,0.6); }
+.shelf-head { font-size: 10.5px; letter-spacing: .05em; text-transform: uppercase; color: var(--ink-dim); background: var(--panel); border-radius: 999px; padding: 3px 9px; }
+.chip.red .cx { background: var(--red); color: #fff; }
+.chip.blue .cx { background: var(--blue); color: #fff; }
 .chip .nm { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .chip .x { flex: none; width: 20px; height: 20px; border: 0; border-radius: 6px; background: transparent; color: var(--ink-dim); font: inherit; font-size: 14px; line-height: 1; cursor: pointer; }
 .chip .x:hover { background: rgba(255,255,255,0.1); color: var(--ink); }
@@ -64,7 +68,7 @@ body { font-family: var(--font); color: var(--ink); -webkit-user-select: none; u
 #card.in { transform: scale(1); opacity: 1; }
 #card.out { transition: transform 260ms cubic-bezier(.6,0,.9,.4), opacity 200ms ease; transform: scale(0.15); opacity: 0; }
 #card.fly { transition: transform 520ms cubic-bezier(.5,0,.2,1), opacity 380ms ease; transform: translate(-220px, -40px) scale(0.3); opacity: 0; }
-#card:hover { border-color: rgba(241,200,107,0.5); }
+#card:hover { border-color: rgba(253,196,31,0.55); }
 .card-head { display: flex; gap: 12px; align-items: center; margin-bottom: 10px; }
 .ext {
   flex: none; width: 44px; height: 44px; border-radius: 10px; background: var(--accent); color: var(--accent-ink);
@@ -74,15 +78,20 @@ body { font-family: var(--font); color: var(--ink); -webkit-user-select: none; u
 .name { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .meta { font-size: 12px; color: var(--ink-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
 .reason { font-size: 12.5px; color: var(--accent); margin-bottom: 8px; font-style: italic; }
-.snippet { font-size: 13px; line-height: 1.45; color: rgba(243,237,226,0.9); max-height: 7.3em; overflow: hidden; -webkit-user-select: text; user-select: text; }
+.snippet { font-size: 13px; line-height: 1.45; color: rgba(236,241,253,0.92); max-height: 7.3em; overflow: hidden; -webkit-user-select: text; user-select: text; }
 .snippet mark { background: var(--mark); color: var(--ink); border-radius: 3px; padding: 0 2px; }
 .terms { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 10px; }
 .terms span { font-size: 11px; color: var(--ink-dim); border: 1px solid rgba(255,255,255,0.12); border-radius: 999px; padding: 2px 8px; }
 .card-foot { margin-top: 10px; font-size: 11px; color: var(--ink-dim); display: flex; gap: 6px; flex-wrap: wrap; }
 .card-foot { align-items: center; }
 .card-foot .sep { opacity: 0.5; }
-.retry { margin-left: auto; font: inherit; font-size: 11px; color: var(--ink); background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.16); border-radius: 999px; padding: 3px 10px; cursor: pointer; }
-.retry:hover { background: rgba(241,200,107,0.18); border-color: var(--accent); }
+.answers { margin-left: auto; display: flex; gap: 6px; }
+.retry { font: inherit; font-size: 11px; color: var(--ink); background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.16); border-radius: 999px; padding: 3px 10px; cursor: pointer; }
+.undo { display: block; width: 100%; margin-top: 10px; text-align: left; font: inherit; font-size: 12px; color: var(--ink); background: rgba(46,114,232,0.22); border: 1px solid rgba(141,184,255,0.35); border-radius: 9px; padding: 6px 10px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.undo:hover { background: rgba(46,114,232,0.4); }
+.pill.act { pointer-events: auto; font-size: 12px; color: var(--ink); padding: 5px 6px 5px 11px; }
+.pill.act button { margin-left: 9px; font: inherit; font-weight: 600; color: var(--accent-ink); background: var(--accent); border: 0; border-radius: 999px; padding: 3px 10px; cursor: pointer; }
+.retry:hover { background: rgba(253,196,31,0.18); border-color: var(--accent); }
 .timer { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: rgba(255,255,255,0.06); }
 .timer-fill { height: 100%; width: 100%; background: var(--accent); transform-origin: left; transform: scaleX(1); }
 #card.counting .timer-fill { transition: transform var(--present-ms, 14000ms) linear; transform: scaleX(0); }

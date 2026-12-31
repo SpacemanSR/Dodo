@@ -11,7 +11,7 @@ const { Engine } = require('../src/engine/engine');
 const { labelFor } = require('../src/engine/ranker');
 
 const args = {}; for (let i = 2; i < process.argv.length; i += 2) args[process.argv[i].replace(/^--/, '')] = process.argv[i + 1];
-const modelDir = args.model || path.join(os.homedir(), process.platform === 'win32' ? 'AppData/Roaming/Skitter/models/all-MiniLM-L6-v2' : '.config/Skitter/models/all-MiniLM-L6-v2');
+const modelDir = args.model || path.join(os.homedir(), process.platform === 'win32' ? 'AppData/Roaming/Dodo/models/all-MiniLM-L6-v2' : '.config/Dodo/models/all-MiniLM-L6-v2');
 
 function score(results) {
   const n = results.length; if (!n) return { n: 0 };
@@ -34,7 +34,8 @@ const rankOf = (res, expect) => {
     engine = new Engine({ dbFile: copy, modelDir, roots: [], log: () => {} });
     engine.init(); await engine.embedder.load(); engine.ready = true;
     const hist = engine.history(5000);
-    for (const h of hist) { const l = labelFor(h.outcome); if (l && l.label) cases.push(Object.assign({}, h.ctx, { mode: h.mode, expect: h.path, exclude: h.ctx.exclude || [] })); }
+    // his own finds can only be replayed when the open document is known; what you were typing is never kept (docs/behavior.md, rule 3)
+    for (const h of hist) { const l = labelFor(h.outcome); if (l && l.label && (h.ctx.task || h.ctx.currentPath || h.ctx.focusedText)) cases.push(Object.assign({}, h.ctx, { mode: h.mode, expect: h.path, exclude: h.ctx.exclude || [] })); }
     // unassigned-trip precision at the current bar, from what actually happened
     const auto = hist.filter((h) => h.mode === 'auto' && labelFor(h.outcome));
     const thr = engine.ranker.autoThreshold;

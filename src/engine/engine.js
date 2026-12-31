@@ -1,11 +1,12 @@
 'use strict';
-/* Skitter's engine. Runs in a background process (see worker.js) so indexing never stalls the creature.
+/* Dodo's engine. Runs in a background process (see worker.js) so indexing never stalls the creature.
    - SQLite full-text index (no document cap), incremental scans, live folder watching
    - chunk-level local embeddings, filled in the background, newest files first
    - hybrid candidate generation: keywords ∪ meaning ∪ opened-together
-   - learned ranker + calibrated threshold for unassigned trips */
+   - learned ranker + calibrated threshold for going on his own */
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 const { EventEmitter } = require('events');
 const DB = require('./db');
 const { VectorStore, DIM } = require('./vectors');
@@ -44,6 +45,7 @@ function realNameStems(nameField, ext) { const t = typeStems(ext); const counts 
 const MAX_DEPTH = 12;
 const CHUNK_CHARS = 520;
 const DAY = 86400000;
+const REFUSED_DAYS = 30;   // how long a "no" to an uninvited find holds
 
 /* letters and digits only, lowercased: lets "nightmarket" match "NightMarket_v3" */
 const normName = (s) => String(s).toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N}]+/gu, '');
@@ -104,6 +106,8 @@ class Engine extends EventEmitter {
     this.semantic = opts.semantic !== false;
     this.traceFile = opts.traceFile || null; // readable record of every search (see _writeTrace)
     this.autoTarget = opts.autoTarget || 0.6;
+    // Rule 3: what you typed, copied or had open is used in memory and not written down. Developers can turn the detail on.
+    this.keepDetail = opts.keepDetail != null ? !!opts.keepDetail : !!process.env.GOFER_DEBUG;
     this.embedder = new Embedder({ modelDir: opts.modelDir, log: (...a) => this.log('[embed]', ...a) });
     this.vectors = new VectorStore();
     this.scanning = false; this.ready = false; this.embedding = false;
@@ -115,9 +119,10 @@ class Engine extends EventEmitter {
   // ---------- lifecycle ----------
   init() {
     this.db = DB.open(this.dbFile);
+    this.salt = DB.getMeta(this.db, 'salt', null); if (!this.salt) { this.salt = crypto.randomBytes(16).toString('hex'); DB.setMeta(this.db, 'salt', this.salt); }
     this.ranker = new Ranker(DB.getMeta(this.db, 'ranker', null));
     if (this.ranker.outdated) { this.log('ranker features changed; relearning from history'); this.retrain(); }
-    // retention: text snippets kept with past fetches (for replay tests) are wiped after 90 days; the numeric features stay for learning
+    // retention: older versions kept text snippets with past fetches; those are wiped after 90 days, and the numeric features stay for learning
     try { this.db.prepare("UPDATE proposals SET ctx = json_set(ctx, '$.focusedText', '', '$.clip', '', '$.task', NULL, '$.title', '', '$.cleanTitle', '') WHERE ts < ? AND ctx IS NOT NULL").run(Date.now() - 90 * DAY); } catch (e) { this.log('retention sweep failed', e.message); }
     const t0 = Date.now(); let n = 0;
     for (const r of this.db.prepare('SELECT id, doc_id, vec FROM chunks WHERE vec IS NOT NULL').iterate()) {
@@ -362,6 +367,43 @@ class Engine extends EventEmitter {
       WHERE o1.path = ? AND o1.ts > ? GROUP BY o2.path ORDER BY c DESC LIMIT ?`).all(p, Date.now() - 120 * DAY, limit || 20);
   }
 
+  // ---------- rule 2: a no changes what he brings next ----------
+  /* Which document you were on, as a fingerprint: enough to recognise it again, useless to anyone reading the file. */
+  _ctxKey(req) {
+    const what = req && (req.currentPath || req.cleanTitle); if (!what) return null;
+    return crypto.createHash('sha256').update(this.salt + '|' + String(what).toLowerCase()).digest('hex').slice(0, 16);
+  }
+  /* Paths he may not bring on his own while you're on this document:
+       - you said no to it here in the last 30 days
+       - you said no to it twice, wherever you were
+       - you didn't get round to looking at it here in the last day (not a no; he just doesn't nag)
+     Keeping the file, or telling him he should have brought it, clears its record. */
+  refused(key, now) {
+    now = now || Date.now();
+    const rows = this.db.prepare("SELECT mode, path, outcome, COALESCE(outcome_ts, ts) at, ctx FROM proposals WHERE outcome IS NOT NULL AND COALESCE(outcome_ts, ts) > ? ORDER BY at, rowid").all(now - REFUSED_DAYS * DAY);
+    const st = new Map();
+    for (const r of rows) {
+      const p = r.path.toLowerCase(), l = labelFor(r.outcome);
+      if (l && l.label) { st.delete(p); continue; }
+      if (r.mode === 'task') continue; // wrong for what you asked says nothing about the document you were on
+      const s = st.get(p) || { nos: 0, here: false }; let c = {}; try { c = JSON.parse(r.ctx || '{}'); } catch (e) {}
+      const same = key != null && (c.key || this._ctxKey(c)) === key;
+      if (r.outcome === 'dismiss' || r.outcome === 'retry') { s.nos++; if (same) s.here = true; }
+      else if (r.outcome === 'unseen' && same && now - r.at < DAY) s.here = true;
+      st.set(p, s);
+    }
+    return [...st].filter(([, s]) => s.here || s.nos >= 2).map(([p]) => p);
+  }
+  /* Rule 3: wipe everything he has noted about what you do. The file index and his general sense of what's useful
+     (twelve numbers) stay; what you opened, what he brought, and what you turned down are gone from the disk. */
+  forget() {
+    const n = this.db.prepare('SELECT (SELECT COUNT(*) FROM opens) + (SELECT COUNT(*) FROM proposals) n').get().n;
+    this.db.exec('PRAGMA secure_delete=ON; DELETE FROM opens; DELETE FROM proposals;'); DB.setMeta(this.db, 'undo', []);
+    this.salt = crypto.randomBytes(16).toString('hex'); DB.setMeta(this.db, 'salt', this.salt);
+    this.db.exec('VACUUM; PRAGMA wal_checkpoint(TRUNCATE);');
+    return { erased: n };
+  }
+
   // ---------- search ----------
   /* req: { mode: 'task'|'auto'|'live', task, title, cleanTitle, focusedText, clip, currentPath, exclude[] } */
   async search(req) {
@@ -375,7 +417,7 @@ class Engine extends EventEmitter {
     await this.whenReady();
     const t0 = Date.now();
     // live: a live session. Reads your context like 'auto', but always returns its best guess (with the bar),
-    // so the host can choose between a full trip, a quiet spot on the shelf, or nothing.
+    // so the host can choose between a flight, a quiet spot in the nest, or nothing.
     const mode = req.mode === 'auto' || req.mode === 'live' ? req.mode : 'task';
     const now = Date.now();
     const currentText = req.currentPath ? (await this.readText(req.currentPath)) : '';
@@ -394,6 +436,9 @@ class Engine extends EventEmitter {
     const excludePaths = new Set((req.exclude || []).map((p) => p.toLowerCase()));
     if (req.currentPath) excludePaths.add(req.currentPath.toLowerCase());
     if (mode !== 'task') for (const r of this.db.prepare('SELECT DISTINCT path FROM opens WHERE ts > ?').all(now - 15 * 60000)) excludePaths.add(r.path.toLowerCase());
+    // Rule 2: what you turned down here doesn't come back here. Only for his own ideas; when you ask, everything is on the table.
+    const ctxKey = this._ctxKey(req);
+    if (mode !== 'task') for (const p of this.refused(ctxKey, now)) excludePaths.add(p);
     const titleLower = String(req.title || '').toLowerCase();
 
     const cands = new Map(); // docId -> candidate
@@ -516,7 +561,7 @@ class Engine extends EventEmitter {
     const best = scored[0];
     const relevant = best.f.coverage > 0 || best.f.nameHit > 0 || best.c.sim > 0.3 || best.f.coopen > 0;
     const threshold = this.ranker.autoThreshold;
-    if (!relevant || (mode === 'auto' && best.p < threshold)) {
+    if (!relevant || (mode === 'auto' && !req.invited && best.p < threshold)) {
       return { found: false, query: q.display, bestProb: +best.p.toFixed(3), threshold: +threshold.toFixed(3), ms: Date.now() - t0, top: scored.slice(0, 5).map((s) => ({ name: s.doc.name, path: s.doc.path, p: +s.p.toFixed(3), f: s.f })) };
     }
 
@@ -532,13 +577,16 @@ class Engine extends EventEmitter {
 
     const reason = this._reason(best, mode, req);
     const id = t0 + '-' + Math.random().toString(36).slice(2, 7);
-    const ctx = { task: req.task || null, title: req.title || '', cleanTitle: req.cleanTitle || '', currentPath: req.currentPath || null, clip: (req.clip || '').slice(0, 300), focusedText: focused.slice(-400), exclude: req.exclude || [] };
+    const ctx = { task: req.task || null, currentPath: req.currentPath || null, key: ctxKey, exclude: req.exclude || [] };
+    if (req.invited && mode !== 'task') ctx.invited = true; // you said "keep looking"
+    if (this.keepDetail) Object.assign(ctx, { title: req.title || '', cleanTitle: req.cleanTitle || '', clip: (req.clip || '').slice(0, 300), focusedText: focused.slice(-400) });
     this.db.prepare('INSERT OR REPLACE INTO proposals (id, ts, mode, path, prob, features, ctx) VALUES (?,?,?,?,?,?,?)')
       .run(id, now, mode, best.doc.path, best.p, JSON.stringify(best.f), JSON.stringify(ctx));
     return {
       found: true, ms: Date.now() - t0, query: q.display, alternativesLeft: scored.length - 1, threshold: +threshold.toFixed(3),
       proposal: { id, ts: now, mode, query: q.display, path: best.doc.path, name: best.doc.name, ext: best.doc.ext, dir: best.doc.dir, dirLabel: best.doc.dir.split(/[\\/]/).filter(Boolean).slice(-2).join(' › '),
-        mtime: best.doc.mtime, size: best.doc.size, prob: +best.p.toFixed(3), features: best.f, matched: best.matched.map((t) => q.words[t] || t), snippet, reason },
+        mtime: best.doc.mtime, size: best.doc.size, prob: +best.p.toFixed(3), features: best.f, matched: best.matched.map((t) => q.words[t] || t), snippet, reason,
+        forDoc: mode === 'task' ? null : (req.currentPath ? path.basename(req.currentPath) : req.cleanTitle || null) },
       top: scored.slice(0, 5).map((s) => ({ name: s.doc.name, path: s.doc.path, p: +s.p.toFixed(3), f: s.f }))
     };
   }
@@ -553,35 +601,44 @@ class Engine extends EventEmitter {
     const stamp = new Date().toLocaleString('sv-SE').replace('T', ' ');
     L('═'.repeat(100));
     L(stamp + '   ' + ({ task: 'YOU ASKED', auto: 'ON HIS OWN', live: 'LIVE SESSION' }[tr.mode] || tr.mode) + '   (' + (res.ms != null ? res.ms : '?') + ' ms)');
-    if (tr.mode === 'task') L('  request:        "' + cut(req.task, 300) + '"');
-    if (req.cleanTitle) L('  window:         ' + cut(req.cleanTitle, 120) + (req.currentPath ? '   → ' + req.currentPath : ''));
-    if (tr.mode !== 'task') {
+    // Rule 3: the log shows his work, not yours. Your own request is written out; what was open, typed or copied is only counted.
+    const full = this.keepDetail, asked = tr.mode === 'task';
+    const own = new Set(tokenize(asked ? String(req.task || '') : ''));
+    const mayShow = (t) => full || own.has(t);
+    if (asked) L('  request:        "' + cut(req.task, 300) + '"');
+    if (full && req.cleanTitle) L('  window:         ' + cut(req.cleanTitle, 120) + (req.currentPath ? '   → ' + req.currentPath : ''));
+    if (full && !asked) {
       if (tr.docTerms) L('  from the open document: ' + tr.docTerms);
       if (tr.focusedTerms) L('  from what you were typing: ' + tr.focusedTerms);
       if (req.clip) L('  clipboard:      "' + cut(req.clip, 120) + '"');
     }
     L(); L('  1. KEYWORD SEARCH (words looked up in the index; heavier = counts more)');
     const terms = Object.entries(tr.q.terms || {}).sort((a, b) => b[1] - a[1]);
-    L('     ' + (terms.length ? terms.map(([t, w]) => (tr.q.words[t] || t) + (tr.q.words[t] && tr.q.words[t] !== t ? ' [' + t + ']' : '') + ' ×' + (+w).toFixed(1)).join(',  ') : '(no usable words)'));
-    if (tr.nameWords && tr.nameWords.length) L('     file names checked for: ' + tr.nameWords.join(', '));
+    const shown = terms.filter(([t]) => mayShow(t)), held = terms.length - shown.length;
+    if (shown.length) L('     ' + shown.map(([t, w]) => (tr.q.words[t] || t) + (tr.q.words[t] && tr.q.words[t] !== t ? ' [' + t + ']' : '') + ' ×' + (+w).toFixed(1)).join(',  '));
+    if (held) L('     ' + (shown.length ? 'plus ' : '') + held + ' word(s) from what you had open, not written here');
+    if (!terms.length) L('     (no usable words)');
+    if ((full || asked) && tr.nameWords && tr.nameWords.length) L('     file names checked for: ' + tr.nameWords.join(', '));
     L(); L('  2. MEANING SEARCH');
     if (tr.semState) L('     skipped: ' + tr.semState);
     else {
-      L('     text given to the model (' + String(tr.semText).length + ' characters): "' + cut(tr.semText, 400) + '"');
       const ex = tr.explain;
-      if (ex) {
-        L('     what the model read, ' + ex.count + ' pieces' + (ex.truncated ? ' (CUT OFF at its ' + ex.max + '-piece limit; the rest was not read)' : '') + ':');
-        const line = ex.pieces.join(' '); for (let i = 0; i < line.length; i += 96) L('       ' + line.slice(i, i + 96));
-        L('     ' + ex.split + ' piece(s) continue a split word (##)' + (ex.unknown ? ';  ' + ex.unknown + ' UNKNOWN piece(s), meaning lost there' : ';  nothing unknown'));
-      }
-      if (tr.qv) L('     became a fingerprint of ' + tr.qv.length + ' numbers; the first eight: [' + Array.from(tr.qv.slice(0, 8)).map((v) => v.toFixed(3)).join(', ') + ', …]');
+      if (full || asked) {
+        L('     text given to the model (' + String(tr.semText).length + ' characters): "' + cut(tr.semText, 400) + '"');
+        if (ex) {
+          L('     what the model read, ' + ex.count + ' pieces' + (ex.truncated ? ' (CUT OFF at its ' + ex.max + '-piece limit; the rest was not read)' : '') + ':');
+          const line = ex.pieces.join(' '); for (let i = 0; i < line.length; i += 96) L('       ' + line.slice(i, i + 96));
+          L('     ' + ex.split + ' piece(s) continue a split word (##)' + (ex.unknown ? ';  ' + ex.unknown + ' UNKNOWN piece(s), meaning lost there' : ';  nothing unknown'));
+        }
+        if (tr.qv) L('     became a fingerprint of ' + tr.qv.length + ' numbers; the first eight: [' + Array.from(tr.qv.slice(0, 8)).map((v) => v.toFixed(3)).join(', ') + ', …]');
+      } else L('     text given to the model: ' + String(tr.semText).length + ' characters of what you were working on, not written here' + (ex && ex.truncated ? ' (cut off at ' + ex.max + ' pieces)' : ''));
       L('     closest passages by meaning (similarity: 100% = same meaning; under ~30% is noise):');
       const doc = this.db.prepare('SELECT name, dir FROM docs WHERE id = ?'), chunk = this.db.prepare('SELECT text FROM chunks WHERE id = ?');
       if (!tr.near || !tr.near.length) L('       (none)');
       for (const n of tr.near || []) {
         const d = doc.get(n.docId) || { name: '?', dir: '' }; const ch = chunk.get(n.chunkId);
         L('       ' + pct(n.sim) + '  ' + d.name + '   (' + d.dir.split(/[\\/]/).filter(Boolean).slice(-2).join(' › ') + ')');
-        if (ch) L('             "' + cut(ch.text, 170) + '"');
+        if (ch && (full || asked)) L('             "' + cut(ch.text, 170) + '"');
       }
     }
     L(); L('  3. RANKING (' + (tr.candidates || 0) + ' files found by the searches above' + (tr.excluded ? ', ' + tr.excluded + ' left out: open now or already offered' : '') + ')');
@@ -591,7 +648,7 @@ class Engine extends EventEmitter {
       if (f.coverage) why.push('words ' + pct(f.coverage).trim()); if (f.nameHit) why.push('name ' + pct(f.nameHit).trim());
       if (s.c.sim) why.push('meaning ' + pct(s.c.sim).trim()); if (f.coopen) why.push('opened together'); if (f.sameFolder) why.push('same folder');
       if (f.openedRecency > 0.3) why.push('opened recently'); if (f.accepts) why.push('kept before'); if (f.rejects) why.push('turned down before');
-      L('     ' + (i + 1) + '. ' + pct(s.p) + ' sure   ' + s.doc.name + '   ← ' + (why.join(', ') || 'weak signals only') + (s.matched.length ? '   matched: ' + s.matched.map((t) => tr.q.words[t] || t).join(', ') : ''));
+      L('     ' + (i + 1) + '. ' + pct(s.p) + ' sure   ' + s.doc.name + '   ← ' + (why.join(', ') || 'weak signals only') + ((m) => (m.length ? '   matched: ' + m.map((t) => tr.q.words[t] || t).join(', ') : ''))(s.matched.filter(mayShow)));
     });
     L();
     if (res.found) L('  RESULT: brought ' + res.proposal.name + ' (' + pct(res.proposal.prob).trim() + ' sure' + (tr.mode !== 'task' ? ', bar ' + pct(res.threshold).trim() : '') + ')   ' + res.proposal.path);
@@ -675,7 +732,7 @@ class Engine extends EventEmitter {
     if (d) {
       const id = 'missed-' + Date.now();
       this.db.prepare('INSERT INTO proposals (id, ts, mode, path, prob, features, ctx, outcome, outcome_ts) VALUES (?,?,?,?,?,?,?,?,?)')
-        .run(id, Date.now(), request.mode || 'task', p, d.p, JSON.stringify(d.f), JSON.stringify({ task: request.task || null, cleanTitle: request.cleanTitle || '', currentPath: request.currentPath || null, exclude: [] }), 'missed', Date.now());
+        .run(id, Date.now(), request.mode || 'task', p, d.p, JSON.stringify(d.f), JSON.stringify({ task: request.task || null, currentPath: request.currentPath || null, key: this._ctxKey(request), exclude: [] }), 'missed', Date.now());
       this.retrain();
     }
     return Object.assign(out, { verdict: 'ranked', rank: d ? d.rank : null, message });
@@ -688,25 +745,50 @@ class Engine extends EventEmitter {
   outcome(id, outcome) {
     const r = this.db.prepare('SELECT * FROM proposals WHERE id=?').get(id);
     if (!r) return null;
+    const had = labelFor(r.outcome), says = labelFor(outcome);
+    if (had && had.label && !(says && says.label)) return this.ranker.toJSON(); // you kept this one; looking at it again and closing it doesn't undo that
+    if (says) { // what he knew just before this verdict, so undo can put it back exactly
+      const undo = DB.getMeta(this.db, 'undo', []).filter((u) => u.id !== id); undo.push({ id, ranker: this.ranker.toJSON() });
+      DB.setMeta(this.db, 'undo', undo.slice(-10));
+    }
     this.db.prepare('UPDATE proposals SET outcome=?, outcome_ts=? WHERE id=?').run(outcome, Date.now(), id);
     if (outcome === 'accept' || outcome === 'reveal') this.opened(r.path, Date.now(), 'gofer');
     return this.retrain();
   }
-  retrain() {
+  /* Undo a "no": the find goes back to having no verdict, as if you hadn't answered yet. If that was the last thing he
+     learned from, his weights return to exactly what they were; if other verdicts came after, he relearns from the
+     record without it. A "yes" is left alone: bringing back a file you kept is no reason to doubt it. */
+  withdraw(id) {
+    const r = this.db.prepare('SELECT outcome FROM proposals WHERE id=?').get(id); if (!r) return { withdrawn: false };
+    const l = labelFor(r.outcome); if (l && l.label) return { withdrawn: false, kept: true };
+    this.db.prepare('UPDATE proposals SET outcome=NULL, outcome_ts=NULL WHERE id=?').run(id);
+    if (!l) return { withdrawn: true, learned: false };
+    const undo = DB.getMeta(this.db, 'undo', []), top = undo[undo.length - 1];
+    DB.setMeta(this.db, 'undo', undo.filter((u) => u.id !== id));
+    if (top && top.id === id) { this.ranker = new Ranker(top.ranker); DB.setMeta(this.db, 'ranker', this.ranker.toJSON()); return { withdrawn: true, exact: true }; }
+    this.retrain({ fresh: true });
+    return { withdrawn: true, exact: false };
+  }
+  retrain(opts) {
     const rows = this.db.prepare('SELECT mode, features, outcome FROM proposals WHERE outcome IS NOT NULL ORDER BY ts DESC LIMIT 3000').all();
     const ex = [];
     for (const r of rows) { const l = labelFor(r.outcome); if (!l) continue; ex.push({ features: JSON.parse(r.features), label: l.label, weight: l.weight, mode: r.mode }); }
-    this.ranker = new Ranker(Object.assign(this.ranker.toJSON(), {}));
+    this.ranker = new Ranker(opts && opts.fresh ? { version: this.ranker.toJSON().version, autoThreshold: this.ranker.autoThreshold } : Object.assign(this.ranker.toJSON(), {}));
     this.ranker.train(ex);
     this.ranker.calibrate(ex.filter((e) => e.mode === 'auto' || e.mode === 'live'), this.autoTarget);
     DB.setMeta(this.db, 'ranker', this.ranker.toJSON());
     return this.ranker.toJSON();
   }
   summary() {
-    const rows = this.db.prepare("SELECT mode, outcome, COUNT(*) n FROM proposals WHERE outcome IS NOT NULL AND outcome <> 'missed' GROUP BY mode, outcome").all();
-    const out = { total: 0, kept: 0, byMode: {} };
-    for (const r of rows) { out.total += r.n; const l = labelFor(r.outcome); if (l && l.label) out.kept += r.n; const m = out.byMode[r.mode] = out.byMode[r.mode] || { total: 0, kept: 0 }; m.total += r.n; if (l && l.label) m.kept += r.n; }
+    const rows = this.db.prepare("SELECT mode, outcome, COALESCE(json_extract(ctx, '$.invited'), 0) inv, COUNT(*) n FROM proposals WHERE outcome IS NOT NULL AND outcome <> 'missed' GROUP BY mode, outcome, inv").all();
+    // uninvited: the number that decides whether he has earned his place. A find you never looked at is counted on its own, not as a no.
+    const out = { total: 0, kept: 0, byMode: {}, uninvited: { seen: 0, kept: 0, unseen: 0, rate: null } };
+    for (const r of rows) {
+      if (r.mode !== 'task' && !r.inv) { const u = out.uninvited, k = labelFor(r.outcome); if (r.outcome === 'unseen') u.unseen += r.n; else if (k) { u.seen += r.n; if (k.label) u.kept += r.n; } }
+      if (r.outcome === 'unseen') continue;
+      out.total += r.n; const l = labelFor(r.outcome); if (l && l.label) out.kept += r.n; const m = out.byMode[r.mode] = out.byMode[r.mode] || { total: 0, kept: 0 }; m.total += r.n; if (l && l.label) m.kept += r.n; }
     out.rate = out.total ? out.kept / out.total : 0;
+    if (out.uninvited.seen) out.uninvited.rate = out.uninvited.kept / out.uninvited.seen;
     return out;
   }
   history(limit) { return this.db.prepare('SELECT * FROM proposals WHERE outcome IS NOT NULL ORDER BY ts DESC LIMIT ?').all(limit || 1000).map((r) => Object.assign(r, { features: JSON.parse(r.features), ctx: JSON.parse(r.ctx || '{}') })); }

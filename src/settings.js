@@ -6,19 +6,20 @@ const os = require('os');
 function defaults() {
   const home = os.homedir();
   return {
-    // folders Skitter may dig through
+    // folders Dodo may dig through
     roots: [path.join(home, 'Documents'), path.join(home, 'Desktop')],
     // go looking on his own when you settle on a document
     autoMode: true,
-    autoCooldownMin: 4,         // minimum minutes between unassigned trips
+    autoCooldownMin: 4,         // minimum minutes between flights of his own
     autoSettleSec: 20,          // how long you stay in one window before it counts as "working on it"
-    autoTargetPrecision: 0.6,   // unassigned trips should be kept at least this often; the bar self-adjusts to meet it
+    autoTargetPrecision: 0.6,   // finds of his own should be kept at least this often; the bar self-adjusts to meet it
     semantic: true,             // search by meaning (downloads a 23 MB model once, runs locally)
     searchLog: true,            // write a readable record of every search (searches.log) for checking his work
+    holdMin: 10,                // how long he stands on his perch with something you haven't looked at
     presentTimeoutSec: 14,      // how long the card waits before it counts as a soft no
     eyelineFrac: 0.22,          // where on the right edge he sits (fraction of screen height)
     displayId: null,            // which screen he lives on (null = primary)
-    tripPace: 'brisk',          // 'brisk' (about 5 s round trip) or 'stroll' (about 9 s)
+    tripPace: 'brisk',          // 'brisk' (about 2.5 s round trip) or 'stroll' (about 4.5 s)
     maxEmbedChunks: 60000,      // cap on passages indexed by meaning (newest files first)
     firstRun: true
   };
