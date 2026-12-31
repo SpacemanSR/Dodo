@@ -35,6 +35,7 @@
   <tr><td>The title of the window in front</td><td>To work out which document you are working on.</td></tr>
   <tr><td>The text near your cursor in the window in front</td><td>To find files related to what you are writing. Dodo never reads password fields.</td></tr>
   <tr><td>Text you copy to the clipboard</td><td>As an extra hint about what you are working on.</td></tr>
+  <tr><td>Your microphone, only if you switch on Talk, and only while you hold the listen key or the microphone button</td><td>To turn what you say into a request. The sound is turned into words on your computer, by software inside the app, and then discarded.</td></tr>
   <tr><td>Windows' list of recently opened files</td><td>To learn which files you tend to use together.</td></tr>
 </table>
 
@@ -43,25 +44,24 @@
 <ul>
   <li><strong>An index of your files:</strong> file names and locations, the words in each file, short passages of text, and numeric summaries of those passages used for search by meaning.</li>
   <li><strong>A history of files you opened,</strong> with times, used to learn which files go together.</li>
-  <li><strong>A history of what Dodo brought you</strong> and what you said to it, used to improve his choices: the file, your answer, any request you typed to him, which of your files was open if he recognized it, and numbers describing how well the file matched. The document you were on is also kept as a scrambled fingerprint, so he can remember not to bring a file there again.</li>
-  <li><strong>Your settings,</strong> a diagnostic log, and a search log that records your requests to him and how he ranked the results. You can turn the search log off.</li>
+  <li><strong>A history of what Dodo brought you</strong> and what you said to it, used to improve his choices: the file, your answer, any request you gave him, typed or spoken, which of your files was open if he recognized it, and numbers describing how well the file matched. The document you were on is also kept as a scrambled fingerprint, so he can remember not to bring a file there again.</li>
+  <li><strong>Your settings,</strong> a diagnostic log, and, if you switch it on, a search log that records your requests to him and how he ranked the results.</li>
 </ul>
-<p><strong>Window titles, the text near your cursor and clipboard text are used in memory while Dodo is running and are never written to disk.</strong></p>
-<p>Dodo was called Skitter before version 0.5. Versions up to 0.4 did keep window titles and short pieces of typed or copied text with each record. If you upgraded, those older records are cleared of that text 90 days after they were made, or at once if you use <em>Erase what he&rsquo;s noted about me</em>.</p>
+<p><strong>Window titles, the text near your cursor, clipboard text and the sound of your voice are used in memory while Dodo is running and are never written to disk.</strong></p>
+<p>Dodo was called Skitter before version 0.5. Versions up to 0.4 did keep window titles and short pieces of typed or copied text with each record. If you upgraded, those older records are cleared of that text 90 days after they were made, or at once if you use <em>Erase…</em> under <em>What Dodo can do</em>.</p>
 
 <h2>What leaves your computer</h2>
 <ul>
-  <li><strong>Nothing you work on.</strong> No file contents, file names, window titles, typed or copied text, or usage history is sent anywhere.</li>
+  <li><strong>Nothing you work on.</strong> No file contents, file names, window titles, typed or copied text, recordings, spoken requests or usage history is sent anywhere.</li>
   <li><strong>Update checks.</strong> If you installed Dodo from its website, it periodically asks GitHub whether a newer version exists and downloads it. GitHub sees your IP address and the app version, as with any download. Copies installed from the Microsoft Store are updated by the Store instead.</li>
-  <li><strong>When you open a file Dodo brought you,</strong> Windows opens it in your usual app; whatever that app does is governed by its own policy.</li>
+  <li><strong>When you open a file Dodo brought you,</strong> Windows opens it in your usual app; whatever that app does is governed by its own policy. The same goes for a program you drag a file into.</li>
 </ul>
 
 <h2>Your control</h2>
 <ul>
-  <li>Choose which folders Dodo may read: right-click Dodo › <em>Choose folders…</em></li>
-  <li>Stop him going looking on his own: right-click › untick <em>Go looking on his own</em>.</li>
-  <li>Turn off search by meaning: right-click › untick <em>Search by meaning</em>.</li>
-  <li>Erase the history: right-click › <em>Erase what he&rsquo;s noted about me…</em> deletes the history of files you opened, what Dodo brought you and what you answered, and his logs. The file index stays.</li>
+  <li>Choose which folders Dodo may read: right-click Dodo › <em>What Dodo can do…</em> › <em>Choose folders…</em></li>
+  <li>The same window has a switch for everything else: Talk, going looking on his own, live sessions, search by meaning and the search log. Talk, going looking on his own, live sessions and the search log are off until you switch them on.</li>
+  <li>Erase the history: in the same window, <em>Erase…</em> deletes the history of files you opened, what Dodo brought you and what you answered, and his logs. The file index stays.</li>
   <li>Delete everything Dodo has stored: quit Dodo and delete the <code>%APPDATA%\Dodo</code> folder. Uninstalling the app removes the program but leaves this folder, so your history survives a reinstall; delete it yourself if you want it gone.</li>
 </ul>
 

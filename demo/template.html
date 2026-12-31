@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Dodo Demo</title>
-<meta name="claude:search" content="A playable demo of Dodo, a small red, blue and yellow desktop bird who fetches files. Send him for something, switch the pretend document so he goes looking on his own, start a live session to fill his nest, undo a refusal, or play every one of his animations. Shown as a mock desktop with a document window on the left and the bird on his perch at the right edge.">
+<meta name="claude:search" content="A playable demo of Dodo, a small red, blue and yellow desktop bird who fetches files. Send him for something, ask for a whole set, drag files out of his beak onto the pretend document, open the window of switches, start a live session to fill his nest, undo a refusal, or play every one of his animations. Shown as a mock desktop with a document window on the left and the bird on his perch at the right edge.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="claude:viewport-fit-sides" content="cover">
 <style>
@@ -44,6 +44,14 @@ body { background: linear-gradient(160deg, var(--wall-a), var(--wall-b) 55%, var
 .doc p { max-width: 62ch; line-height: 1.55; margin: 0 0 12px; font-size: 14px; }
 .doc p.dim { color: var(--win-dim); font-size: 12.5px; }
 
+.attach { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 10px 14px; border-top: 1px solid var(--win-edge); background: var(--win-bar); font-size: 12.5px; color: var(--win-dim); min-height: 46px; }
+.window.over { outline: 3px solid var(--ctl-accent); outline-offset: -3px; }
+.attach .file { background: var(--win); color: var(--win-fg); border: 1px solid var(--win-edge); border-radius: 7px; padding: 4px 10px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.held { position: fixed; z-index: 20; left: 0; top: 0; pointer-events: none; display: flex; align-items: flex-end; gap: 4px; font: 600 12px var(--font-body); color: var(--ctl-fg); }
+.held[hidden] { display: none; } .held canvas { width: 36px; height: 44px; } .held span:not(:empty) { background: var(--ctl); border: 1px solid var(--ctl-edge); border-radius: 999px; padding: 1px 8px; }
+#panelBox { border: 1px solid var(--win-edge); border-radius: 14px; padding: 0; width: min(560px, calc(100vw - 32px)); height: min(760px, calc(100vh - 32px)); overflow: hidden; background: var(--win); box-shadow: 0 24px 70px rgba(0,0,0,0.4); }
+#panelBox::backdrop { background: rgba(10,18,40,0.35); } #panelFrame { border: 0; width: 100%; height: 100%; display: block; }
+
 .controls {
   position: fixed; left: max(16px, env(safe-area-inset-left, 0px)); bottom: max(14px, env(safe-area-inset-bottom, 0px)); z-index: 3;
   display: flex; flex-wrap: wrap; gap: 8px; max-width: calc(100vw - 150px); align-items: center;
@@ -62,7 +70,7 @@ body { background: linear-gradient(160deg, var(--wall-a), var(--wall-b) 55%, var
 .phases button { font: 600 12px var(--font-body); color: var(--ctl-fg); background: var(--ctl); border: 1px solid var(--ctl-edge); border-radius: 8px; padding: 6px 10px; cursor: pointer; }
 .phases button:hover { border-color: var(--ctl-accent); } .phases button:focus-visible { outline: 2px solid var(--ctl-accent); outline-offset: 2px; }
 .controls button[aria-pressed="true"], .controls button[aria-expanded="true"] { background: var(--ctl-accent); color: var(--win); border-color: var(--ctl-accent); }
-.toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: max(60px, calc(env(safe-area-inset-bottom, 0px) + 60px)); z-index: 7; background: var(--ctl); color: var(--ctl-fg); border: 1px solid var(--ctl-edge); border-radius: 10px; padding: 8px 12px; font-size: 13px; opacity: 0; transition: opacity 200ms; pointer-events: none; max-width: calc(100vw - 40px); }
+.toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom, 0px) + 108px); z-index: 7; background: var(--ctl); color: var(--ctl-fg); border: 1px solid var(--ctl-edge); border-radius: 10px; padding: 8px 12px; font-size: 13px; opacity: 0; transition: opacity 200ms; pointer-events: none; max-width: calc(100vw - 40px); }
 .toast.show { opacity: 1; }
 @media (prefers-reduced-motion: reduce) { #card, .toast { transition: none; } }
 
@@ -80,11 +88,16 @@ body { background: linear-gradient(160deg, var(--wall-a), var(--wall-b) 55%, var
   <div class="window" id="docwin">
     <div class="titlebar"><span class="t" id="doctitle"></span><span class="dots">–▢✕</span></div>
     <div class="doc" id="docbody"></div>
+    <div class="attach" id="attach"><span class="tip">Drag a file here from his beak, his card or his nest</span></div>
   </div>
   <div class="phases" id="phases" hidden></div>
   <div class="controls">
     <button id="btnAsk" type="button">Make him listen</button>
+    <button id="btnTalk" type="button">Talk to him</button>
+    <button id="btnSet" type="button">Ask for a set</button>
+    <button id="btnPanel" type="button">What he can do</button>
     <button id="btnSwitch" type="button">Switch document</button>
+    <button id="btnAuto" type="button" aria-pressed="false">On his own</button>
     <button id="btnLive" type="button" aria-pressed="false">Live session</button>
     <button id="btnPhases" type="button" aria-expanded="false" aria-controls="phases">See every animation</button>
     <span class="tally" id="tally">On his own: nothing yet</span>
@@ -93,40 +106,10 @@ body { background: linear-gradient(160deg, var(--wall-a), var(--wall-b) 55%, var
 </div>
 
 <canvas id="stage"></canvas>
-<div id="hello" class="bubble hidden">
-  <div class="bubble-body">Click me to send me for something.<br><span class="dim">Drag me to move my spot. On Windows, right-click for settings.</span></div>
-</div>
+{{OVERLAY}}
 
-<div id="ask" class="bubble hidden">
-  <div class="bubble-body">
-    <div class="ask-row"><input id="askInput" type="text" placeholder="What should I fetch?" autocomplete="off" spellcheck="false"><button id="askGo" type="button">Go</button></div>
-    <div class="hint"><span class="typing">He stays put until you press Enter or Go · Esc to cancel</span><span class="holding">Holding this until you say go</span></div>
-  </div>
-</div>
-
-<div id="status" class="pill hidden"></div>
-
-<div id="shelf" class="hidden"></div>
-
-<div id="card" class="hidden">
-  <div id="cardPreview" class="preview hidden"><img id="cardImg" alt=""><div id="cardPreviewNote" class="preview-note hidden"></div></div>
-  <div class="card-head">
-    <div id="cardIcon" class="ext">TXT</div>
-    <div class="card-title">
-      <div id="cardName" class="name">file.txt</div>
-      <div id="cardMeta" class="meta">Documents · 3d ago</div>
-    </div>
-  </div>
-  <div id="cardReason" class="reason hidden"></div>
-  <div id="cardSnippet" class="snippet"></div>
-  <div id="cardTerms" class="terms"></div>
-  <button id="cardUndo" class="undo hidden" type="button"></button>
-  <div class="card-foot">
-    <span>click to open</span><span class="sep">·</span><span>right-click to show in folder</span>
-    <span class="answers"><button id="cardNo" class="retry hidden" type="button">No thanks</button><button id="cardRetry" class="retry" type="button">Not this one</button></span>
-  </div>
-  <div class="timer"><div id="cardTimer" class="timer-fill"></div></div>
-</div>
+<dialog id="panelBox" aria-label="What Dodo can do"><iframe id="panelFrame" title="What Dodo can do"></iframe></dialog>
+<div id="held" class="held" hidden><canvas width="72" height="88"></canvas><span></span></div>
 
 <script>
 {{LIBS}}

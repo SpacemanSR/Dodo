@@ -19,8 +19,8 @@ This part is our reading, not something either source says. The mistake wasn't h
 
 He may go looking on his own. He may not show you anything on his own.
 
-- **You're about to send him:** press Ctrl+Alt+B or click him, and he gets up and listens. He holds what you type for as long as you like and leaves only on your word: Enter, Go, or the key again.
-- **You sent him:** he takes the room he needs. He flies into the screen, comes back out toward you, lands, and opens the card.
+- **You're about to send him:** press Ctrl+Alt+B or click him, and he gets up and listens. He holds what you type for as long as you like and leaves only on your word: Enter, Go, or the key again. With Talk on, hold the key and say it; the words appear in the box for you to check, and he still waits.
+- **You sent him:** he takes the room he needs. He flies into the screen, comes back out toward you, lands, and opens the card. A set goes into the nest instead, opened out, because you asked for it.
 - **His idea:** he slips away right at his perch, never comes closer than his own size, and stands there with the file. No card, no words, no sound, no countdown.
 - **Looking** means resting the pointer on him for about a third of a second, or clicking him. Brushing past doesn't count.
 - **You never look:** after 10 minutes he puts it away. That is recorded as *unseen*. It isn't a no, and he learns nothing from it.
@@ -35,6 +35,36 @@ He may go looking on his own. He may not show you anything on his own.
 - **Keeping the file** once clears its record.
 - **When you ask, everything is on the table.** Refusals only limit his own ideas.
 
+## Quiet until you say otherwise
+
+**Anything that listens or acts by itself starts off.** Everything he can do is in one window, *What Dodo can do*, with a switch and a plain sentence for each.
+
+| Starts on | Starts off |
+|---|---|
+| Carry, The Set, search by meaning | Talk, going looking on his own, live sessions, the search log, starting with Windows |
+
+- **What he does from the start,** because fetching depends on it: he indexes the folders you allow, notices which of your files you open and when, and glances at the document in front when you send him. Rule 3 says what becomes of that.
+- **He offers once.** After you've kept ten of his files, he asks whether to go looking on his own. He asks inside the box you just opened, never by interrupting, and never again whatever you answer.
+- **A better default reaches people who never touched the switch.** His settings file holds only what you changed. Someone upgrading from Skitter keeps the switches they had.
+- **What we left out:** reminders, and chatting. Both mean speaking first, or having nothing in his beak, and that is how desktop helpers died.
+
+## The three tools
+
+**Carry.** The file in his beak is the file. Drag it off him, off the top of his card, or out of the nest, into a mail, a chat, an upload box or a folder. It's always a copy. Let go anywhere but on him and it counts as kept; let go on him, or press Esc, and nothing has happened. One limit: Windows doesn't tell him whether the other program took the file, so letting go over something that takes no files still counts. Undo takes him back for it.
+
+**The Set.** "Bring me the Riverfest stuff" means more than one file. He starts from the best match for the name, then adds other files that carry it and the ones you usually open alongside it: five at most. They're laid out in the nest with one button to open them all.
+
+- "Stuff," "everything," "all the files" and the like ask for a set. "The Riverfest budget" asks for one file.
+- If only one file fits, he brings that one the ordinary way. If none does, he says so.
+- × means "doesn't belong with these." It's a small lesson about the match, not a refusal, and it stays out of his approval rate. So does the whole set: you asked for it.
+
+**Talk.** Hold the key, say it, let go.
+
+- The microphone opens when the key has been down for a fifth of a second and closes when you let go. A tap never opens it.
+- A speech model that ships inside the app turns the sound into words on your PC. The sound is never written to disk or sent anywhere. The words you send him are kept like words you type.
+- Speech models have never heard of your projects, so "Riverfest" arrives as "river fist." He compares what he heard with the names of your own files and folders and corrects it. That's also why he shows you the words first.
+- English only for now.
+
 ### Undo
 
 Sometimes you wave a file off and then realize it was the right one. Tell him to go back: **Go back to…** on the card, **Undo** after "No thanks," **Bring back** in his menu, Ctrl+Z, or typing "bring it back."
@@ -46,9 +76,9 @@ Sometimes you wave a file off and then realize it was the right one. Tell him to
 
 ## Rule 3: his notes on you stay yours
 
-- **What you type, what you copy, and which window you're in are used in memory and never written down.** The document or page you were on is stored as a scrambled fingerprint, enough to recognize it again.
-- **What he does keep:** the index of your files, which of your files you opened and when, what he brought you, which of your files was open at the time, what you said, and the requests you typed to him.
-- **Erase what he's noted about me…** in his menu deletes that history from the disk. The file index and his general sense of what's useful stay.
+- **What you type, what you copy, what the microphone hears, and which window you're in are used in memory and never written down.** The document or page you were on is stored as a scrambled fingerprint, enough to recognize it again.
+- **What he does keep:** the index of your files, which of your files you opened and when, what he brought you, which of your files was open at the time, what you said, and the requests you gave him.
+- **Erase…** under *What Dodo can do* deletes that history from the disk. The file index and his general sense of what's useful stay.
 - **There is no reporting feature, and there won't be one.** If Dodo is ever used at a company, an administrator may choose which folders he reads. Nobody but the person at the desk gets to see what he noticed about them. A helper that reports on you is surveillance.
 
 Limits worth being honest about: these files sit in your Windows profile, so someone with administrator access to your PC can open them. Running with `GOFER_DEBUG=1` turns detailed notes back on, for development only.
@@ -63,6 +93,11 @@ He raises his own bar to aim for at least 60%. If the number stays low, better a
 
 | Promise | Check |
 |---|---|
+| Quiet until you say otherwise: the defaults, and the single offer | `tools/test-manners.js`, `tools/smoke.js` |
+| Carry: the real file lands in another program, as a copy; let go on him and nothing happens | `tools/click-test.ps1` (a real drag on Windows) |
+| The Set: what goes in, what stays out, one click opens them all | `tools/test-manners.js`, `tools/smoke.js`, `tools/click-test.ps1` |
+| Talk: hears recorded requests, corrects names, ignores silence, uses no network | `tools/test-voice.js` |
+| Talk: a tap never opens the microphone; holding does; he waits for go | `tools/smoke.js`, `tools/click-test.ps1` |
 | Rule 1: waits, ignores a passing pointer, opens when looked at, puts it away | `tools/smoke.js` (the real window) and `tools/click-test.ps1` (real mouse on Windows) |
 | Rule 2: refusals and what clears them | `tools/test-manners.js` |
 | Undo restores his learning exactly | `tools/test-manners.js`, `tools/smoke.js` |
@@ -84,6 +119,6 @@ Drawn and animated in `src/renderer/creature.js` (`PHASES`). Each phase sets tar
 | Offering the file | The card is open |
 | Happy / turned down / nothing found | Your answer, or his |
 | Double take | Undo: he's going back for the last one |
-| Putting a find in the nest | Live session |
+| Putting a find in the nest | Live session, or laying out a set |
 | Reading | Going through your folders for the first time |
 | Perking up / being moved | You woke him, started a session, or are dragging him |

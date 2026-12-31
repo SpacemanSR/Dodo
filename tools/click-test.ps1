@@ -13,7 +13,7 @@
 # Usage: powershell -File tools/click-test.ps1 -Exe <Dodo.exe | electron.exe> [-AppArg .]
 param([Parameter(Mandatory = $true)][string]$Exe, [string]$AppArg = '')
 $ErrorActionPreference = 'Stop'
-Add-Type -AssemblyName System.Windows.Forms
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 Add-Type @"
 using System; using System.Runtime.InteropServices;
 public static class M {
@@ -54,9 +54,11 @@ Add-Type -AssemblyName System.Windows.Forms
 `$f = New-Object System.Windows.Forms.Form; `$f.Text = 'Drop here'; `$f.StartPosition = 'Manual'; `$f.Location = New-Object System.Drawing.Point(40, 300); `$f.Size = New-Object System.Drawing.Size(320, 240); `$f.TopMost = `$true; `$f.AllowDrop = `$true
 `$f.Add_DragEnter({ if (`$_.Data.GetDataPresent('FileDrop')) { `$_.Effect = 'Copy' } })
 `$f.Add_DragDrop({ [IO.File]::AppendAllLines('$dropped', [string[]](@('--- ' + `$_.AllowedEffect) + `$_.Data.GetData('FileDrop'))) })
+`$f.Add_Shown({ `$f.Activate(); [IO.File]::WriteAllText('$dropped.ready', ('' + `$f.Visible + ' ' + `$f.Bounds)) })
 [System.Windows.Forms.Application]::Run(`$f)
 "@ | Set-Content -Encoding UTF8 $target
 $p = if ($AppArg) { Start-Process -FilePath $Exe -ArgumentList (@($AppArg) + $mic) -WorkingDirectory $root -PassThru } else { Start-Process -FilePath $Exe -ArgumentList $mic -PassThru }
+function Snap($name) { try { $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $im = New-Object System.Drawing.Bitmap $b.Width, $b.Height; $gr = [System.Drawing.Graphics]::FromImage($im); $gr.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size); $d = Join-Path $root 'smoke-shots'; New-Item -ItemType Directory -Force $d | Out-Null; $im.Save((Join-Path $d "click-$name.png")); $gr.Dispose(); $im.Dispose() } catch { Write-Host "snap failed: $_" } }
 function Lines { if (Test-Path $log) { Get-Content $log } else { @() } }
 function Mode { $m = Lines | Select-String '\[mode\] (\w+)' | Select-Object -Last 1; if ($m) { $m.Matches[0].Groups[1].Value } else { 'idle' } }
 function Zones { $z = Lines | Select-String '\[zones\] (.*)$' | Select-Object -Last 1; if ($z) { ,($z.Matches[0].Groups[1].Value | ConvertFrom-Json) } else { $null } }
@@ -151,7 +153,8 @@ try {
   function Drops { if (Test-Path $dropped) { @(Get-Content $dropped) } else { @() } }
   function Rest { if ((Mode) -eq 'present') { ClickHim; Start-Sleep -Milliseconds 700; [System.Windows.Forms.SendKeys]::SendWait('{ESC}') }; WaitFor 'idle' { (Mode) -eq 'idle' } 25 | Out-Null; Get-Process OpenWith, notepad -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue; Start-Sleep 2 }
   Rest
-  $catcher = Start-Process powershell.exe -ArgumentList '-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', $target -WindowStyle Hidden -PassThru; Start-Sleep 5
+  $catcher = Start-Process powershell.exe -ArgumentList '-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', $target -PassThru # not -WindowStyle Hidden: Windows would hide the form as well
+  Check 'round 7: (the window that catches files is up)' (WaitFor 'catcher' { Test-Path "$dropped.ready" } 20); if (Test-Path "$dropped.ready") { Write-Host "  $(Get-Content "$dropped.ready")" }; Start-Sleep 2
   if (Ask 'round 7 (carry)' 'market budget') {
     $k = (Zones) | Where-Object { $_[2] -gt 200 } | Select-Object -First 1; $c = (Zones)[0]
     Write-Host "drag the card from $($k[0] + 150),$($k[1] + 32) and let go on him"
@@ -159,16 +162,18 @@ try {
     [M]::Drag($wa.X + $k[0] + 150, $wa.Y + $k[1] + 32, $wa.X + $c[0] + 44, $wa.Y + $c[1] + 36)
     Check 'round 7: letting go on him changes nothing' ((WaitFor 'carry' { (Lines | Select-String '\[carry\] .* kept').Count -gt 0 } 6) -and (Mode) -eq 'present' -and (Drops).Count -eq 0)
     Start-Sleep 1; $k = (Zones) | Where-Object { $_[2] -gt 200 } | Select-Object -First 1
-    Write-Host "drag the card into the other window"
+    Write-Host "drag the card into the other window"; Snap 'before-drag'
     [M]::Drag($wa.X + $k[0] + 150, $wa.Y + $k[1] + 32, 200, 440)
     Check 'round 7: dragging the card drops the real file into another program' (WaitFor 'drop' { (Drops) -match 'market_budget\.xlsx$' } 6)
-    Check 'round 7: it is a copy that is offered, never a move' ((Drops)[0] -match 'Copy' -and (Drops)[0] -notmatch 'Move' -and (Test-Path (Join-Path $root 'tests\fixtures\Documents\Projects\market_budget.xlsx')))
+    Snap 'after-drop'; $first = "$((Drops) | Select-Object -First 1)"; Write-Host "  offered as: $first"
+    Check 'round 7: it is a copy that is offered, never a move' ($first -match 'Copy' -and $first -notmatch 'Move' -and (Test-Path (Join-Path $root 'tests\fixtures\Documents\Projects\market_budget.xlsx')))
     Check 'round 7: and he takes it as kept' (WaitFor 'happy' { (Lines | Select-String '\[carry\] .* handed over') } 4)
   }
   # Round 8: The Set.
   function AskSet { Rest; ClickHim; WaitFor 'task box' { (Mode) -eq 'ask' } 4 | Out-Null; Start-Sleep -Milliseconds 500; [System.Windows.Forms.SendKeys]::SendWait('harvest market stuff{ENTER}'); Start-Sleep 2
     $r = WaitFor 'the set' { (Mode) -eq 'idle' -and (Has { $_[2] -gt 150 -and $_[2] -lt 300 -and $_[3] -gt 150 }) } 20; Start-Sleep 1; return $r }
   $ok = AskSet; $names = (Lines | Select-String 'gather "harvest market" .*' | Select-Object -Last 1); Write-Host "  $names"
+  Snap 'the-set'
   Check 'round 8: "harvest market stuff" lays several files out in the nest' $ok
   if ($ok) {
     $s = (Zones) | Where-Object { $_[2] -gt 150 -and $_[2] -lt 300 -and $_[3] -gt 150 } | Select-Object -First 1; $n = (Drops).Count
@@ -239,9 +244,9 @@ try {
   Lines | Select-String -NotMatch '\[zones\]' | Select-Object -Last 40 | ForEach-Object { Write-Host "  log: $_" }
   Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
   Get-Process notepad -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
-  if ($catcher) { Stop-Process -Id $catcher.Id -Force -ErrorAction SilentlyContinue }; Remove-Item $target, $dropped -ErrorAction SilentlyContinue
+  if ($catcher) { Stop-Process -Id $catcher.Id -Force -ErrorAction SilentlyContinue }; Remove-Item $target, $dropped, "$dropped.ready" -ErrorAction SilentlyContinue
   Get-Process electron, Dodo -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 }
 $failed = $results | Where-Object { -not $_.Pass }
-if ($failed -or $results.Count -lt 27) { Write-Host "click test failed"; exit 1 }
+if ($failed -or $results.Count -lt 28) { Write-Host "click test failed"; exit 1 }
 Write-Host "click test passed"

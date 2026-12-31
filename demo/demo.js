@@ -13,12 +13,13 @@
     cur = i; const d = docs[i];
     S.title = d.title; S.context = d.context;
     $('doctitle').textContent = d.title;
-    $('docbody').innerHTML = '<h1></h1>' + d.body.map(() => '<p></p>').join('') + '<p class="dim">Give him a few seconds. If he thinks of something, he\u2019ll slip away and wait on his perch with it. Rest your pointer on him to see what it is.</p>';
+    $('docbody').innerHTML = '<h1></h1>' + d.body.map(() => '<p></p>').join('') + '<p class="dim"></p>';
+    $('docbody').querySelector('p.dim').textContent = S.on.autoMode ? 'Give him a few seconds. If he thinks of something, he\u2019ll slip away and wait on his perch with it. Rest your pointer on him to see what it is.' : 'He stays put until you call him: click him, or press Ctrl+Alt+B. Try \u201cthe market stuff\u201d, then drag what he brings into this window.';
     $('docbody').querySelector('h1').textContent = d.h;
     $('docbody').querySelectorAll('p:not(.dim)').forEach((p, k) => { p.textContent = d.body[k]; });
     clearTimeout(autoTimer);
     if (!auto) return;
-    autoTimer = setTimeout(() => { if (S.live) g.noticed(); else if (window.__gofer.state() === 'idle') g.emit('auto-trip', {}); }, S.live ? 1200 : 3500);
+    autoTimer = setTimeout(() => { if (S.live) g.noticed(); else if (S.on.autoMode && window.__gofer.state() === 'idle') g.emit('auto-trip', {}); }, S.live ? 1200 : 3500);
   }
   function openFile(d) {
     S.title = d.name; $('doctitle').textContent = d.name + ' (opened by Dodo)';
@@ -31,6 +32,39 @@
   $('btnAsk').addEventListener('click', () => g.emit('listen', {}));
   document.addEventListener('keydown', (e) => { if (e.ctrlKey && e.altKey && e.key.toLowerCase() === 'b') { e.preventDefault(); g.emit('listen', {}); } });
   g.on('open-doc', openFile);
+  // Carry: in the browser the file follows your pointer; on Windows it is a real file drag into any app
+  const win = $('docwin'), held = $('held'), him = () => window.__gofer.where();
+  { const x = held.querySelector('canvas').getContext('2d'); window.Creature.drawPaper(x, 36, 12, 0.05, 2.7); }
+  g.on('carry-start', ({ ids, names }) => {
+    held.hidden = false; held.querySelector('span').textContent = names.length > 1 ? names.length + ' files' : '';
+    const over = (e) => { const r = win.getBoundingClientRect(); return e.clientX > r.left && e.clientX < r.right && e.clientY > r.top && e.clientY < r.bottom; };
+    const move = (e) => { held.style.transform = 'translate(' + (e.clientX - 10) + 'px,' + (e.clientY - 8) + 'px)'; win.classList.toggle('over', over(e)); };
+    const done = (e) => {
+      window.removeEventListener('mousemove', move, true); window.removeEventListener('mouseup', done, true); window.removeEventListener('keydown', esc, true); held.hidden = true; win.classList.remove('over');
+      const inDoc = !!e && over(e); if (inDoc) { const a = $('attach'), tip = a.querySelector('.tip'); if (tip) tip.remove(); for (const n of names) { const f = document.createElement('span'); f.className = 'file'; f.textContent = n; a.appendChild(f); } }
+      g.carryEnd(ids, inDoc);
+    };
+    const esc = (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(null); } };
+    held.style.transform = 'translate(-99px,-99px)'; window.addEventListener('mousemove', move, true); window.addEventListener('mouseup', done, true); window.addEventListener('keydown', esc, true);
+  });
+  // the window of switches is the app's own
+  const pb = $('panelBox'); let panelIn = false;
+  const openPanel = () => { if (!panelIn) { $('panelFrame').srcdoc = PANEL_PAGE; panelIn = true; } else g.panelGet().then((s) => g.emit('panel', s)); pb.showModal(); };
+  g.on('open-panel', openPanel); g.on('close-panel', () => pb.close()); $('btnPanel').addEventListener('click', openPanel);
+  pb.addEventListener('click', (e) => { if (e.target === pb) pb.close(); });
+  g.on('switched', ({ key, on }) => { if (key === 'live') $('btnLive').setAttribute('aria-pressed', on); if (key === 'autoMode') { $('btnAuto').setAttribute('aria-pressed', on); show(cur, on); } });
+  $('btnAuto').addEventListener('click', () => g.panelSet('autoMode', !S.on.autoMode));
+  $('btnSet').addEventListener('click', () => { if (window.__gofer.state() === 'idle') window.__gofer.runTrip('set', 'the market stuff', [], { subject: 'market' }); });
+  // Talk, played back: the real thing runs a speech model on your PC
+  let telling = 0;
+  $('btnTalk').addEventListener('click', async () => {
+    if (window.__gofer.state() !== 'idle') return; const me = ++telling, ask = $('ask'), ear = $('askEar'), wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    g.demo.toast('Played back for this demo. On Windows you hold Ctrl+Alt+B and he really listens, on your PC.', 4200); g.emit('listen', {}); await wait(900);
+    ask.classList.add('hearing', 'ears'); $('askMic').classList.remove('hidden'); ear.textContent = 'Listening. Let go when you\u2019ve said it.';
+    for (let i = 0; i < 26; i++) { await wait(80); if (me !== telling || window.__gofer.state() !== 'ask') { ask.classList.remove('hearing', 'ears'); return; } ask.style.setProperty('--level', (Math.abs(Math.sin(i * 1.3)) * 0.8).toFixed(2)); }
+    ask.classList.remove('hearing'); ear.textContent = 'Writing it down\u2026'; await wait(350); if (window.__gofer.state() !== 'ask') { ask.classList.remove('ears'); return; }
+    $('askInput').value = 'bring me the lantern stuff'; $('askInput').dispatchEvent(new Event('input', { bubbles: true })); ask.classList.add('ears'); ear.textContent = 'Did I hear you right? Enter or Go sends me.'; $('askInput').focus();
+  });
   g.on('tally', (t) => { $('tally').textContent = t.seen || t.unseen ? 'On his own: kept ' + t.kept + ' of ' + t.seen + ' you looked at' + (t.unseen ? ', ' + t.unseen + ' never looked at' : '') : 'On his own: nothing yet'; });
   $('btnLive').addEventListener('click', () => { const on = !S.live; g.setLive(on); $('btnLive').setAttribute('aria-pressed', on); if (on) { clearTimeout(autoTimer); setTimeout(() => g.noticed(), 1500); } });
   // every phase, on demand
@@ -38,5 +72,5 @@
   const flight = document.createElement('button'); flight.type = 'button'; flight.textContent = 'The whole flight'; flight.addEventListener('click', () => { if (window.__gofer.state() === 'idle') window.__gofer.runTrip('task', 'lantern palette', []); }); box.appendChild(flight);
   for (const n of Object.keys(P)) { if (['fly', 'crouch', 'leap', 'flare', 'land', 'wait', 'offer', 'rest'].includes(n)) continue; const b = document.createElement('button'); b.type = 'button'; b.textContent = P[n].label; b.addEventListener('click', () => window.__gofer.play(n)); box.appendChild(b); }
   $('btnPhases').addEventListener('click', () => { box.hidden = !box.hidden; $('btnPhases').setAttribute('aria-expanded', !box.hidden); });
-  show(0, true);
+  show(0, false);
 })();

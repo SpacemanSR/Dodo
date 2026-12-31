@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Dodo Demo</title>
-<meta name="claude:search" content="A playable demo of Dodo, a small red, blue and yellow desktop bird who fetches files. Send him for something, switch the pretend document so he goes looking on his own, start a live session to fill his nest, undo a refusal, or play every one of his animations. Shown as a mock desktop with a document window on the left and the bird on his perch at the right edge.">
+<meta name="claude:search" content="A playable demo of Dodo, a small red, blue and yellow desktop bird who fetches files. Send him for something, ask for a whole set, drag files out of his beak onto the pretend document, open the window of switches, start a live session to fill his nest, undo a refusal, or play every one of his animations. Shown as a mock desktop with a document window on the left and the bird on his perch at the right edge.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="claude:viewport-fit-sides" content="cover">
 <style>
@@ -44,6 +44,14 @@ body { background: linear-gradient(160deg, var(--wall-a), var(--wall-b) 55%, var
 .doc p { max-width: 62ch; line-height: 1.55; margin: 0 0 12px; font-size: 14px; }
 .doc p.dim { color: var(--win-dim); font-size: 12.5px; }
 
+.attach { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 10px 14px; border-top: 1px solid var(--win-edge); background: var(--win-bar); font-size: 12.5px; color: var(--win-dim); min-height: 46px; }
+.window.over { outline: 3px solid var(--ctl-accent); outline-offset: -3px; }
+.attach .file { background: var(--win); color: var(--win-fg); border: 1px solid var(--win-edge); border-radius: 7px; padding: 4px 10px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.held { position: fixed; z-index: 20; left: 0; top: 0; pointer-events: none; display: flex; align-items: flex-end; gap: 4px; font: 600 12px var(--font-body); color: var(--ctl-fg); }
+.held[hidden] { display: none; } .held canvas { width: 36px; height: 44px; } .held span:not(:empty) { background: var(--ctl); border: 1px solid var(--ctl-edge); border-radius: 999px; padding: 1px 8px; }
+#panelBox { border: 1px solid var(--win-edge); border-radius: 14px; padding: 0; width: min(560px, calc(100vw - 32px)); height: min(760px, calc(100vh - 32px)); overflow: hidden; background: var(--win); box-shadow: 0 24px 70px rgba(0,0,0,0.4); }
+#panelBox::backdrop { background: rgba(10,18,40,0.35); } #panelFrame { border: 0; width: 100%; height: 100%; display: block; }
+
 .controls {
   position: fixed; left: max(16px, env(safe-area-inset-left, 0px)); bottom: max(14px, env(safe-area-inset-bottom, 0px)); z-index: 3;
   display: flex; flex-wrap: wrap; gap: 8px; max-width: calc(100vw - 150px); align-items: center;
@@ -62,7 +70,7 @@ body { background: linear-gradient(160deg, var(--wall-a), var(--wall-b) 55%, var
 .phases button { font: 600 12px var(--font-body); color: var(--ctl-fg); background: var(--ctl); border: 1px solid var(--ctl-edge); border-radius: 8px; padding: 6px 10px; cursor: pointer; }
 .phases button:hover { border-color: var(--ctl-accent); } .phases button:focus-visible { outline: 2px solid var(--ctl-accent); outline-offset: 2px; }
 .controls button[aria-pressed="true"], .controls button[aria-expanded="true"] { background: var(--ctl-accent); color: var(--win); border-color: var(--ctl-accent); }
-.toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: max(60px, calc(env(safe-area-inset-bottom, 0px) + 60px)); z-index: 7; background: var(--ctl); color: var(--ctl-fg); border: 1px solid var(--ctl-edge); border-radius: 10px; padding: 8px 12px; font-size: 13px; opacity: 0; transition: opacity 200ms; pointer-events: none; max-width: calc(100vw - 40px); }
+.toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom, 0px) + 108px); z-index: 7; background: var(--ctl); color: var(--ctl-fg); border: 1px solid var(--ctl-edge); border-radius: 10px; padding: 8px 12px; font-size: 13px; opacity: 0; transition: opacity 200ms; pointer-events: none; max-width: calc(100vw - 40px); }
 .toast.show { opacity: 1; }
 @media (prefers-reduced-motion: reduce) { #card, .toast { transition: none; } }
 
@@ -119,7 +127,8 @@ body { font-family: var(--font); color: var(--ink); -webkit-user-select: none; u
 }
 .bubble input:focus { border-color: var(--accent); }
 .ask-row { display: flex; gap: 7px; }
-#ask .bubble-body { max-width: none; width: 316px; }
+#ask .bubble-body { max-width: none; width: 316px; } #ask.talks .bubble-body { width: 400px; } /* room to read back what he heard */
+#ask .bubble-body::after { top: 38px; margin-top: -8px; }
 .bubble #askInput { flex: 1; min-width: 0; width: auto; }
 #askGo { flex: none; font: 600 13px var(--font); color: var(--accent-ink); background: var(--accent); border: 0; border-radius: 8px; padding: 0 14px; cursor: pointer; opacity: 0.45; transition: opacity 160ms ease; }
 #ask.has #askGo { opacity: 1; }
@@ -193,6 +202,33 @@ body { font-family: var(--font); color: var(--ink); -webkit-user-select: none; u
 #card.wide .snippet { max-height: 8.8em; }
 @media (prefers-reduced-motion: reduce) { #card, .preview, .preview img { transition: none; } .preview.loading::after { animation: none; } }
 
+/* Carry: the file itself can be dragged off him, off the card, or out of the nest */
+#grip { position: fixed; z-index: 7; width: 32px; height: 38px; cursor: grab; }
+#card.can-carry .card-head, #card.can-carry .preview, .chip.can-carry, .shelf-head.can-carry { cursor: grab; }
+#card.lifting, .lifting { opacity: 0.55 !important; }
+
+/* The Set: what belongs together, laid out in the nest */
+.shelf-head.set { font-size: 12px; letter-spacing: 0; text-transform: none; color: var(--ink); padding: 5px 11px; max-width: 250px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.shelf-head.set b { font-weight: 600; }
+.chip.yellow .cx { background: var(--accent); }
+.shelf-acts { display: flex; gap: 6px; margin-bottom: 4px; }
+.shelf-acts button { font: 600 12.5px var(--font); border-radius: 999px; border: 1px solid var(--panel-edge); padding: 6px 13px; cursor: pointer; background: var(--panel); color: var(--ink); filter: drop-shadow(0 4px 10px rgba(0,0,0,0.3)); }
+.shelf-acts .all { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
+.shelf-acts button:hover { border-color: rgba(253,196,31,0.6); }
+
+/* Talk */
+#askMic { flex: none; width: 34px; border: 1px solid rgba(255,255,255,0.16); border-radius: 8px; background: rgba(255,255,255,0.07); color: var(--ink); cursor: pointer; display: flex; align-items: center; justify-content: center; position: relative; }
+#askMic:hover { border-color: var(--accent); }
+#ask.hearing #askMic { background: var(--red); border-color: transparent; color: #fff; box-shadow: 0 0 0 calc(2px + var(--level, 0) * 7px) rgba(232,65,47,0.35); }
+#ask .ear { display: none; color: var(--accent); }
+#ask.ears .ear { display: inline; } #ask.ears .typing, #ask.ears .holding { display: none; }
+
+/* the one offer he ever makes */
+.offer { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--panel-edge); font-size: 12.5px; line-height: 1.45; }
+.offer-acts { display: flex; gap: 6px; margin-top: 8px; }
+.offer-acts button { font: 600 12px var(--font); border-radius: 999px; border: 1px solid rgba(255,255,255,0.16); background: rgba(255,255,255,0.08); color: var(--ink); padding: 4px 12px; cursor: pointer; }
+#offerYes { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
+
 #stage { pointer-events: none; z-index: 2; }
 #stage.live { pointer-events: auto; }
 html { background: var(--wall-b); }
@@ -205,11 +241,16 @@ body { background: linear-gradient(160deg, var(--wall-a), var(--wall-b) 55%, var
   <div class="window" id="docwin">
     <div class="titlebar"><span class="t" id="doctitle"></span><span class="dots">–▢✕</span></div>
     <div class="doc" id="docbody"></div>
+    <div class="attach" id="attach"><span class="tip">Drag a file here from his beak, his card or his nest</span></div>
   </div>
   <div class="phases" id="phases" hidden></div>
   <div class="controls">
     <button id="btnAsk" type="button">Make him listen</button>
+    <button id="btnTalk" type="button">Talk to him</button>
+    <button id="btnSet" type="button">Ask for a set</button>
+    <button id="btnPanel" type="button">What he can do</button>
     <button id="btnSwitch" type="button">Switch document</button>
+    <button id="btnAuto" type="button" aria-pressed="false">On his own</button>
     <button id="btnLive" type="button" aria-pressed="false">Live session</button>
     <button id="btnPhases" type="button" aria-expanded="false" aria-controls="phases">See every animation</button>
     <span class="tally" id="tally">On his own: nothing yet</span>
@@ -219,39 +260,45 @@ body { background: linear-gradient(160deg, var(--wall-a), var(--wall-b) 55%, var
 
 <canvas id="stage"></canvas>
 <div id="hello" class="bubble hidden">
-  <div class="bubble-body">Click me to send me for something.<br><span class="dim">Drag me to move my spot. On Windows, right-click for settings.</span></div>
-</div>
-
-<div id="ask" class="bubble hidden">
-  <div class="bubble-body">
-    <div class="ask-row"><input id="askInput" type="text" placeholder="What should I fetch?" autocomplete="off" spellcheck="false"><button id="askGo" type="button">Go</button></div>
-    <div class="hint"><span class="typing">He stays put until you press Enter or Go · Esc to cancel</span><span class="holding">Holding this until you say go</span></div>
+    <div class="bubble-body">Click me to send me for something.<br><span class="dim">Right-click me for settings. Drag me to move my spot.</span></div>
   </div>
-</div>
 
-<div id="status" class="pill hidden"></div>
-
-<div id="shelf" class="hidden"></div>
-
-<div id="card" class="hidden">
-  <div id="cardPreview" class="preview hidden"><img id="cardImg" alt=""><div id="cardPreviewNote" class="preview-note hidden"></div></div>
-  <div class="card-head">
-    <div id="cardIcon" class="ext">TXT</div>
-    <div class="card-title">
-      <div id="cardName" class="name">file.txt</div>
-      <div id="cardMeta" class="meta">Documents · 3d ago</div>
+  <div id="ask" class="bubble hidden">
+    <div class="bubble-body">
+      <div class="ask-row"><input id="askInput" type="text" placeholder="What should I fetch?" autocomplete="off" spellcheck="false"><button id="askMic" class="hidden" type="button" title="Hold to talk" aria-label="Hold to talk"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button><button id="askGo" type="button">Go</button></div>
+      <div class="hint"><span class="typing">He stays put until you press Enter or Go · Esc to cancel</span><span class="holding">Holding this until you say go</span><span id="askEar" class="ear"></span></div>
+      <div id="offer" class="offer hidden"><div id="offerText"></div><div class="offer-acts"><button id="offerYes" type="button">Turn it on</button><button id="offerNo" type="button">No thanks</button></div></div>
     </div>
   </div>
-  <div id="cardReason" class="reason hidden"></div>
-  <div id="cardSnippet" class="snippet"></div>
-  <div id="cardTerms" class="terms"></div>
-  <button id="cardUndo" class="undo hidden" type="button"></button>
-  <div class="card-foot">
-    <span>click to open</span><span class="sep">·</span><span>right-click to show in folder</span>
-    <span class="answers"><button id="cardNo" class="retry hidden" type="button">No thanks</button><button id="cardRetry" class="retry" type="button">Not this one</button></span>
+
+  <div id="status" class="pill hidden"></div>
+
+  <div id="shelf" class="hidden"></div>
+
+  <div id="grip" class="hidden" draggable="true" title="Drag this into an email, a chat or an upload box"></div>
+
+  <div id="card" class="hidden">
+    <div id="cardPreview" class="preview hidden"><img id="cardImg" alt="" draggable="false"><div id="cardPreviewNote" class="preview-note hidden"></div></div>
+    <div id="cardHead" class="card-head">
+      <div id="cardIcon" class="ext">TXT</div>
+      <div class="card-title">
+        <div id="cardName" class="name">file.txt</div>
+        <div id="cardMeta" class="meta">Documents · 3d ago</div>
+      </div>
+    </div>
+    <div id="cardReason" class="reason hidden"></div>
+    <div id="cardSnippet" class="snippet"></div>
+    <div id="cardTerms" class="terms"></div>
+    <button id="cardUndo" class="undo hidden" type="button"></button>
+    <div class="card-foot">
+      <span>click to open</span><span class="sep">·</span><span id="cardHow">right-click to show in folder</span>
+      <span class="answers"><button id="cardNo" class="retry hidden" type="button">No thanks</button><button id="cardRetry" class="retry" type="button">Not this one</button></span>
+    </div>
+    <div class="timer"><div id="cardTimer" class="timer-fill"></div></div>
   </div>
-  <div class="timer"><div id="cardTimer" class="timer-fill"></div></div>
-</div>
+
+<dialog id="panelBox" aria-label="What Dodo can do"><iframe id="panelFrame" title="What Dodo can do"></iframe></dialog>
+<div id="held" class="held" hidden><canvas width="72" height="88"></canvas><span></span></div>
 
 <script>
 /* Tokenizer shared by the indexer, the query builder and the web demo (UMD). */
@@ -395,6 +442,22 @@ body { background: linear-gradient(160deg, var(--wall-a), var(--wall-b) 55%, var
   return { buildQuery, rank, bestPassage, idf };
 });
 
+/* Is this a request for one file, or for everything about something? Shared by the app and the web demo.
+     "bring me the Riverfest stuff" → "Riverfest"      "market budget" → null */
+(function (root, factory) { if (typeof module === 'object' && module.exports) module.exports = factory(); else root.SetWords = factory(); })(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+  const GROUP = /\b(stuff|everything|every ?thing|all (?:of )?(?:the |my |our )?(?:files?|docs?|documents?|materials?|things?)|files|docs|documents|materials|bundle|(?:whole|entire|full) (?:set|folder|project)|the set|the lot)\b/i;
+  const LEAD = /^(?:hey |ok |okay )?(?:dodo )?(?:please )?(?:can|could|would) you (?:please )?|^(?:hey |ok |okay )?(?:dodo )?(?:please )?/i;
+  const VERB = /^(?:go )?(?:and )?(?:bring|get|fetch|give|show|open|grab|find|pull|round|gather|collect|i need|i want|let me see|where(?:'s| is| are))(?: up| out| together)?(?: me)?(?: up| back)?\s+/i;
+  function subject(text) {
+    let s = String(text || '').trim(); if (!GROUP.test(s)) return null;
+    s = s.replace(LEAD, '').replace(VERB, '').replace(GROUP, ' ').replace(/[.!?]+$/, '').replace(/\bplease\b/gi, ' ');
+    let was; do { was = s; s = s.trim().replace(/^(?:all|of|for|about|on|from|with|in|related to|to do with|that has to do with|the|my|our|this|that|and)\b\s*/i, '').replace(/\s*\b(?:for|about|on|from|related|of|the|my|our)$/i, ''); } while (s !== was);
+    s = s.replace(/\s+/g, ' ').trim(); return s.length >= 2 ? s : null;
+  }
+  return { subject };
+});
+
 /* Dodo — the bird, drawn with canvas primitives.
    Shared between the Electron renderer, the web demo and tools/make-icons.js (UMD).
    Local coordinates: origin = between his feet, +y = toward the feet, +x = the way he faces.
@@ -443,6 +506,9 @@ body { background: linear-gradient(160deg, var(--wall-a), var(--wall-b) 55%, var
     ctx.beginPath(); ctx.moveTo(4, 23); ctx.lineTo(10, 17); ctx.lineTo(4, 17); ctx.closePath(); ctx.fillStyle = C.paperFold; ctx.fill(); ctx.strokeStyle = C.paperEdge; ctx.lineWidth = 1; ctx.stroke();
     ctx.restore();
   }
+
+  /* what he's holding: true or 1 is one sheet, more is a small fanned stack */
+  function drawHeld(ctx, x, y, angle, n) { const k = Math.min(3, n === true ? 1 : n || 1); for (let i = k - 1; i >= 0; i--) drawPaper(ctx, x, y, angle + (i === 0 ? 0 : i === 1 ? 0.2 : -0.18), 1); }
 
   /* a shape in one colour with a white tip */
   function tipped(ctx, pts, fill, tx, ty, r) {
@@ -622,7 +688,7 @@ body { background: linear-gradient(160deg, var(--wall-a), var(--wall-b) 55%, var
 
     ctx.save(); headTurn();
     // the file hangs from the beak, behind its tip, and stays upright however he holds his head
-    if (p.carrying) { const sway = air ? 0.45 + sin((p.flap || 0) * 0.5) * 0.1 : sin(t * 1.9) * 0.03; drawPaper(ctx, 33, -33.5, sway - r.tilt - r.lean, 1); }
+    if (p.carrying) { const sway = air ? 0.45 + sin((p.flap || 0) * 0.5) * 0.1 : sin(t * 1.9) * 0.03; drawHeld(ctx, 33, -33.5, sway - r.tilt - r.lean, p.carrying); }
     // beak: long, deep, with the bulb and hook at the tip
     const o = r.beak * 4;
     shape(ctx, [[15, -40], [24, -33.5 + o, 32, -34.5 + o], [27, -40 + o * 0.4, 16, -42]], C.yellowDark, 1.8);
@@ -684,7 +750,7 @@ body { background: linear-gradient(160deg, var(--wall-a), var(--wall-b) 55%, var
     if (p.away) { ctx.save(); ctx.translate(0, -16); ctx.rotate(Math.sin((p.flap || 0) * 0.5) * 0.07); tailFan(ctx); ctx.restore(); }
     else {
       ctx.save(); ctx.beginPath(); ctx.ellipse(0, -44, 10.4, 10.4, 0, 0, Math.PI * 2); ctx.clip(); ellipse(ctx, 0, -40, 9.5, 9, C.face, null); ctx.restore();
-      if (p.carrying) drawPaper(ctx, 0, -30, Math.sin((p.flap || 0) * 0.5) * 0.09, 1);
+      if (p.carrying) drawHeld(ctx, 0, -30, Math.sin((p.flap || 0) * 0.5) * 0.09, p.carrying);
       for (const d of [-1, 1]) eye(ctx, d * 6.4, -47, 3.9, 4.4, { lid: 0, blink: p.blink || 0, px: -d * 0.8, py: 0.6, pr: 2.1, dir: -d });
       // the beak, foreshortened: the bulb comes first
       const bk = [[0, -46.5], [6.5, -46, 7.5, -38], [7.5, -32, 0, -27.5], [-7.5, -32, -7.5, -38], [-6.5, -46, 0, -46.5]];
@@ -709,11 +775,12 @@ body { background: linear-gradient(160deg, var(--wall-a), var(--wall-b) 55%, var
       ellipse(ctx, -48, 3.5, 2.2, 2.2, C.live, null);
     }
   }
-  /* The nest under the perch: one egg for each thing he found but hasn't shown you. Origin = nest rim, centre. */
+  /* The nest under the perch: one egg for each file in it, five at most. Origin = nest rim, centre. */
   function drawNest(ctx, colors, wobble, grow) {
-    const count = colors.length;
-    const xs = count === 1 ? [0] : count === 2 ? [-6, 6] : [-10, 0, 10];
-    xs.slice(0, count).forEach((x, i) => { ctx.save(); ctx.translate(x, -1); ctx.rotate(x * 0.02 + (wobble || 0) * (i % 2 ? 1 : -1)); if (i === 0 && grow != null) { ctx.translate(0, -9 * (1 - grow)); ctx.scale(0.4 + 0.6 * grow, 0.4 + 0.6 * grow); } ellipse(ctx, 0, -4, 5.6, 7.4, colors[i], C.line, 1.7); ellipse(ctx, -1.6, -7, 1.3, 1.9, 'rgba(255,255,255,0.65)', null); ctx.restore(); });
+    const count = Math.min(5, colors.length), xs = [[0], [-6, 6], [-10, 0, 10], [-12.5, -4.2, 4.2, 12.5], [-13.5, -7, 0, 7, 13.5]][count - 1] || [];
+    const back = (i) => count > 3 && i % 2 === 1; // from four up, every other egg sits behind
+    const egg = (x, i) => { ctx.save(); ctx.translate(x, back(i) ? -3.6 : -1); ctx.rotate(x * 0.02 + (wobble || 0) * (i % 2 ? 1 : -1)); if (i === 0 && grow != null) { ctx.translate(0, -9 * (1 - grow)); ctx.scale(0.4 + 0.6 * grow, 0.4 + 0.6 * grow); } ellipse(ctx, 0, -4, 5.6, 7.4, colors[i], C.line, 1.7); ellipse(ctx, -1.6, -7, 1.3, 1.9, 'rgba(255,255,255,0.65)', null); ctx.restore(); };
+    xs.forEach((x, i) => { if (back(i)) egg(x, i); }); xs.forEach((x, i) => { if (!back(i)) egg(x, i); });
     shape(ctx, [[-19, -3], [0, 2, 19, -3], [18, 10, 0, 10], [-18, 10, -19, -3]], C.straw, 1.8);
     ctx.strokeStyle = C.strawDark; ctx.lineWidth = 1.3; ctx.lineCap = 'round';
     ctx.beginPath(); ctx.moveTo(-14, 2); ctx.lineTo(-3, 6); ctx.moveTo(-5, 1.5); ctx.lineTo(9, 5.5); ctx.moveTo(4, 2.5); ctx.lineTo(14, 1.5); ctx.stroke();
@@ -768,26 +835,41 @@ body { background: linear-gradient(160deg, var(--wall-a), var(--wall-b) 55%, var
   const index = { docs, df, avgLen: total / docs.length };
 
   const listeners = {};
-  const state = { title: '', context: '', tally: { seen: 0, kept: 0, unseen: 0, total: 0 }, proposals: new Map(), verdicts: new Map(), shelf: [], shown: new Set(), live: false, lastFetch: 0 };
+  const state = { title: '', context: '', tally: { seen: 0, kept: 0, unseen: 0, total: 0 }, proposals: new Map(), verdicts: new Map(), shelf: [], set: null, coming: null, shown: new Set(), live: false, lastFetch: 0, offered: false,
+    on: { carry: true, sets: true, talk: false, semantic: true, autoMode: false, live: false, searchLog: false, autostart: false }, pace: 'moderate' };
   const delay = (ms) => new Promise((r) => setTimeout(r, ms));
   const toast = (msg, ms) => { const t = document.getElementById('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), ms || 2600); };
 
-  const isYes = (v) => v === 'accept' || v === 'reveal';
+  const isYes = (v) => v === 'accept' || v === 'reveal' || v === 'carry';
   function refused() { return [...state.verdicts].filter(([id, v]) => (v === 'dismiss' || v === 'retry') && state.proposals.get(id).p.mode !== 'task' && state.proposals.get(id).p.doc === state.title).map(([id]) => state.proposals.get(id).d.path); }
-  function pushShelf() { window.gofer.emit('shelf', state.shelf.map((p) => ({ id: p.id, name: p.name, ext: p.ext, reason: p.reason, path: p.path }))); }
+  const eggOf = (p) => ({ id: p.id, name: p.name, ext: p.ext, reason: p.reason, path: p.path });
+  function pushShelf() { window.gofer.emit('shelf', { set: state.set ? { id: state.set.id, title: state.set.title, items: state.set.items.map(eggOf) } : null, live: state.shelf.map(eggOf) }); }
+  function lift(ids) { const all = state.shelf.concat(state.set ? state.set.items : []).filter((p) => ids.includes(p.id)), keep = (p) => !ids.includes(p.id); state.shelf = state.shelf.filter(keep); if (state.set) { state.set.items = state.set.items.filter(keep); if (!state.set.items.length) state.set = null; } return all; }
+  const sheetName = () => ({ carry: !!state.on.carry, sets: !!state.on.sets, talk: false, pace: state.pace, key: 'Ctrl+Alt+B' });
+  // files you'd usually have open together, which the real app learns from your history
+  const TOGETHER = [/lantern|shanty|tidal/i, /market|harvest|sponsor|podcast/i];
   function toNest(p) { state.shelf.unshift(p); state.shelf.splice(3).forEach((x) => state.verdicts.set(x.id, 'unseen')); pushShelf(); tally(); }
   function tally() {
     const t = { seen: 0, kept: 0, unseen: 0 };
-    for (const [id, v] of state.verdicts) { const p = state.proposals.get(id).p; if (p.mode === 'task' || p.invited) continue; if (v === 'unseen') t.unseen++; else { t.seen++; if (isYes(v)) t.kept++; } }
+    for (const [id, v] of state.verdicts) { const p = state.proposals.get(id).p; if (p.mode === 'task' || p.mode === 'set' || p.invited) continue; if (v === 'unseen') t.unseen++; else { t.seen++; if (isYes(v)) t.kept++; } }
     window.gofer.emit('tally', t);
+  }
+
+  function panelState() { let kept = 0, total = 0, u = { seen: 0, kept: 0 }; for (const [id, v] of state.verdicts) { if (v === 'unseen') continue; total++; if (isYes(v)) kept++; const p = state.proposals.get(id).p; if (p.mode !== 'task' && p.mode !== 'set' && !p.invited) { u.seen++; if (isYes(v)) u.kept++; } }
+    return { on: Object.assign({}, state.on), pace: state.pace, key: 'Ctrl+Alt+B', can: { talk: true, autostart: true }, folders: ['Documents', 'Desktop', 'Downloads'], kept, total, uninvited: u, version: 'demo' }; }
+  function panelSet(key, on) {
+    if (key === 'pace') state.pace = on; else state.on[key] = on;
+    if (key === 'live') window.gofer.setLive(on); if (key === 'talk' && on) toast('This demo plays his hearing back. On Windows he really listens, on your PC.', 3800);
+    window.gofer.emit('settings', sheetName()); window.gofer.emit('panel', panelState()); window.gofer.emit('switched', { key, on });
   }
 
   window.gofer = {
     platform: 'web',
     setInteractive(on) { document.getElementById('stage').classList.toggle('live', !!on); },
     focus() {}, mode() {}, saveUi() {}, past() {},
-    menu() { toast('On Windows this opens his menu: folders, live session, bring back the last one, erase his notes, how often you keep what he brings.', 4200); },
-    getState: async () => ({ ready: true, count: docs.length, presentTimeoutSec: 14, eyelineFrac: 0.2, firstRun: true, pace: 'moderate' }),
+    menu() { window.gofer.emit('open-panel', {}); },
+    getState: async () => ({ ready: true, count: docs.length, presentTimeoutSec: 14, eyelineFrac: 0.2, firstRun: true, ...sheetName() }),
+    panelGet: async () => panelState(), panelSet, panelDo(what) { if (what === 'close') window.gofer.emit('close-panel', {}); else toast(what === 'erase' ? 'On Windows this erases his history for good, after asking.' : what === 'folders' ? 'On Windows you choose which folders he may read.' : 'On Windows this opens a plain text record of his searches.', 3600); },
     on(ch, fn) { (listeners[ch] = listeners[ch] || []).push(fn); return () => { listeners[ch] = (listeners[ch] || []).filter((f) => f !== fn); }; },
     emit(ch, data) { (listeners[ch] || []).forEach((fn) => fn(data)); },
     async fetch(req) {
@@ -807,6 +889,23 @@ body { background: linear-gradient(160deg, var(--wall-a), var(--wall-b) 55%, var
       return { found: true, proposal: p, alternativesLeft: cands.length - 1 };
     },
     async preview() { return null; },
+    async gather(req) {
+      await delay(400 + Math.random() * 400); const s = req.subject, q = Search.buildQuery([{ text: s, weight: 1.6 }]);
+      const first = Search.rank(index, q.terms, { limit: 6 }).filter((x) => x.coverage > 0); if (!first.length) return { found: false };
+      const named = (d) => q.terms && [].concat(q.terms.map ? q.terms.map((t) => t.t || t[0] || t) : Object.keys(q.terms)).some((t) => d.ntf[t]);
+      const club = TOGETHER.find((re) => re.test(first[0].doc.name)), seen = new Set(), pick = [];
+      const add = (d, why) => { if (d && !seen.has(d.path) && pick.length < 5) { seen.add(d.path); pick.push([d, why]); } };
+      for (const x of first) if (named(x.doc)) add(x.doc, 'Named for it'); add(first[0].doc, 'Mentions ' + s); for (const d of docs) if (club && club.test(d.name)) add(d, 'You open this with ' + first[0].doc.name);
+      const items = pick.map(([d, why], i) => { const p = { id: 's' + Date.now() + '-' + i, ts: Date.now(), mode: 'set', path: d.path, name: d.name, ext: d.ext, dir: d.dir, dirLabel: d.dirLabel, mtime: d.mtime, matched: [], snippet: Search.bestPassage(d.text, q.terms, q.words, 220), reason: why }; state.proposals.set(p.id, { p, d }); return p; });
+      if (items.length === 1) return { found: true, proposal: items[0], alternativesLeft: 0 };
+      state.coming = { id: 'set' + Date.now(), title: s, items }; return { found: true, set: { id: state.coming.id, title: s, count: items.length } };
+    },
+    setDown(id) { if (state.coming && state.coming.id === id) { state.set = state.coming; state.coming = null; pushShelf(); } },
+    setOpen() { if (!state.set) return; const items = state.set.items; state.set = null; pushShelf(); items.forEach((p) => state.verdicts.set(p.id, 'accept')); window.gofer.emit('open-doc', state.proposals.get(items[0].id).d); toast('On Windows all ' + items.length + ' open in their own apps.', 3200); },
+    setClear() { state.set = null; pushShelf(); },
+    carry(ids) { window.gofer.emit('carry-start', { ids, names: ids.map((id) => state.proposals.get(id).p.name) }); },
+    carryEnd(ids, out) { const nest = out && lift(ids).length > 0; if (nest) { ids.forEach((id) => state.verdicts.set(id, 'carry')); pushShelf(); } window.gofer.emit('carried', { ids, out, nest }); tally(); },
+    offer: async () => null,
     async decide(dec) {
       const e = state.proposals.get(dec.id); if (!e) return;
       if (dec.outcome === 'unseen' && state.live) { toNest(e.p); return; }
@@ -815,13 +914,13 @@ body { background: linear-gradient(160deg, var(--wall-a), var(--wall-b) 55%, var
     },
     // undo: the verdict is taken back, unless it was a yes
     async recall(id) { const e = state.proposals.get(id); if (!e) return null; const v = state.verdicts.get(id); if (v !== 'accept' && v !== 'reveal') state.verdicts.delete(id); tally(); return e.p; },
-    async shelfTake(id) { const i = state.shelf.findIndex((p) => p.id === id); if (i < 0) return null; const [p] = state.shelf.splice(i, 1); pushShelf(); return p; },
-    shelfDrop(id) { const i = state.shelf.findIndex((p) => p.id === id); if (i < 0) return; state.shelf.splice(i, 1); state.verdicts.set(id, 'dismiss'); pushShelf(); tally(); },
+    async shelfTake(id) { const [p] = lift([id]); if (!p) return null; pushShelf(); return p; },
+    shelfDrop(id) { if (!lift([id]).length) return; state.verdicts.set(id, 'dismiss'); pushShelf(); tally(); },
     async noticed() { // live session: what he spots in the document in front of you goes into the nest
       const r = await window.gofer.fetch({ mode: 'live', exclude: [...state.shown] }); if (!state.live || !r.found) return;
       state.shown.add(r.proposal.path); toNest(r.proposal);
     },
-    setLive(on) { state.live = on; state.shown.clear(); if (!on) { state.shelf.splice(0).forEach((p) => state.verdicts.set(p.id, 'unseen')); pushShelf(); tally(); } window.gofer.emit('live', { on, note: on ? 'Live session: I\u2019ll keep up with what you\u2019re working on' : 'Live session ended' }); },
+    setLive(on) { state.live = on; state.on.live = on; setTimeout(() => window.gofer.emit('panel', panelState())); state.shown.clear(); if (!on) { state.shelf.splice(0).forEach((p) => state.verdicts.set(p.id, 'unseen')); pushShelf(); tally(); } window.gofer.emit('live', { on, note: on ? 'Live session: I\u2019ll keep up with what you\u2019re working on' : 'Live session ended' }); },
     demo: { state, docs, toast }
   };
 })();
@@ -842,8 +941,10 @@ body { background: linear-gradient(160deg, var(--wall-a), var(--wall-b) 55%, var
   const el = { hello: $('hello'), ask: $('ask'), askInput: $('askInput'), askGo: $('askGo'), status: $('status'), card: $('card'),
     cardIcon: $('cardIcon'), cardName: $('cardName'), cardMeta: $('cardMeta'), cardReason: $('cardReason'),
     cardSnippet: $('cardSnippet'), cardTerms: $('cardTerms'), cardTimer: $('cardTimer'),
-    cardPreview: $('cardPreview'), cardImg: $('cardImg'), cardPreviewNote: $('cardPreviewNote'), cardRetry: $('cardRetry'), cardNo: $('cardNo'), cardUndo: $('cardUndo'), shelf: $('shelf') };
-  let liveOn = false, shelfItems = [];
+    cardPreview: $('cardPreview'), cardImg: $('cardImg'), cardPreviewNote: $('cardPreviewNote'), cardRetry: $('cardRetry'), cardNo: $('cardNo'), cardUndo: $('cardUndo'), shelf: $('shelf'),
+    grip: $('grip'), cardHead: $('cardHead'), cardHow: $('cardHow'), askMic: $('askMic'), askEar: $('askEar'), offer: $('offer'), offerText: $('offerText'), offerYes: $('offerYes'), offerNo: $('offerNo') };
+  let liveOn = false, shelfItems = [], nestSet = null;
+  const can = { carry: false, sets: false, talk: false }; let keyName = 'Ctrl+Alt+B'; // the tools you've switched on (settings)
 
   // ---------- state ----------
   const c = { x: 0, y: 0, facing: -1, pose: 'rest', poseAt: performance.now(), rig: null, nod: 0, flap: 0, carrying: false, blink: 0,
@@ -980,12 +1081,13 @@ body { background: linear-gradient(160deg, var(--wall-a), var(--wall-b) 55%, var
   async function runTrip(tripMode, task, excludes, o) {
     if (mode !== 'idle' && mode !== 'present') return;
     o = o || {};
-    const invited = o.invited != null ? !!o.invited : tripMode === 'task'; // is he going because you said so?
+    const invited = o.invited != null ? !!o.invited : tripMode === 'task' || tripMode === 'set'; // is he going because you said so?
     hideCard(false); hideStatus(); el.hello.classList.add('hidden'); clearTimeout(waitTimer);
     trip = { mode: tripMode, task, excludes: excludes || [], invited: o.recall ? o.recall.invited : invited, recalled: !!o.recall, id: Date.now() };
     mode = 'trip'; placeShelf();
     const l = L(), P = PACE[pace] || PACE.moderate; beat = P.flap;
-    const fetchP = (o.recall ? bridge.recall(o.recall.id).then((p) => (p && !p.gone ? { found: true, proposal: p } : { found: false, gone: true }))
+    const fetchP = (tripMode === 'set' ? bridge.gather({ subject: o.subject, task })
+      : o.recall ? bridge.recall(o.recall.id).then((p) => (p && !p.gone ? { found: true, proposal: p } : { found: false, gone: true }))
       : bridge.fetch({ mode: tripMode, task: task || null, exclude: trip.excludes, invited })).catch((e) => ({ found: false, error: String(e) }));
 
     c.lookDir = 0; c.facing = -1; stir();
@@ -1005,10 +1107,10 @@ body { background: linear-gradient(160deg, var(--wall-a), var(--wall-b) 55%, var
     const res = await fetchP;
     const left = floor - (performance.now() - t0); if (left > 0) await wait(left);
     clearTimeout(circling); if (orbit) { orbit.done = true; await wait(160); }
-    const previewP = res.found && bridge.preview ? bridge.preview(res.proposal.id).catch(() => null) : Promise.resolve(null);
+    const previewP = res.found && res.proposal && bridge.preview ? bridge.preview(res.proposal.id).catch(() => null) : Promise.resolve(null);
 
     if (invited) glint(vp);
-    c.visible = true; c.carrying = !!res.found;
+    c.visible = true; c.carrying = res.set ? res.set.count : !!res.found;
     const m = L(), near = calm && calm.matches ? 1 : 1.62, X2 = m.standX, Y2 = m.perchY; // how close he swoops before landing
     setPose('fly');
     await flight(invited
@@ -1018,6 +1120,10 @@ body { background: linear-gradient(160deg, var(--wall-a), var(--wall-b) 55%, var
     c.x = X2; c.y = Y2; c.scale = 1; c.view = 'side';
     await land(!invited);
 
+    if (res.set) { // the whole set goes straight into the nest, opened out, because you asked for it
+      setPose('lay'); await wait(420); c.carrying = false; mode = 'idle'; trip = null; pinNest(); bridge.setDown(res.set.id); syncInteractive(); return;
+    }
+    if (tripMode === 'set') { trip.mode = 'task'; trip.task = o.subject; if (res.found) res.proposal.reason = 'Just the one for ' + shorten(o.subject) + '.'; }
     if (res.found) {
       trip.proposal = res.proposal; trip.alternativesLeft = res.alternativesLeft; trip.previewP = previewP;
       if (invited) { mode = 'present'; setPose('offer'); const mine = trip; await wait(160); if (mode !== 'present' || trip !== mine) return; // you may have waved him off already
@@ -1027,7 +1133,7 @@ body { background: linear-gradient(160deg, var(--wall-a), var(--wall-b) 55%, var
     else {
       setPose('shrug');
       const more = (excludes || []).length > 0;
-      showStatus(res.error ? 'Something went wrong. Check the log.' : res.gone ? 'That file isn\u2019t there any more.' : more ? 'Nothing better than that.' : tripMode === 'task' ? 'Couldn\u2019t find it. Right-click me if I missed one.' : 'That was the best I had.', more ? 7000 : 4200, more && !res.gone && past.length ? { label: 'Bring the last one back', fn: undo } : null);
+      showStatus(res.error ? 'Something went wrong. Check the log.' : res.gone ? 'That file isn\u2019t there any more.' : more ? 'Nothing better than that.' : tripMode === 'set' ? 'Nothing here goes with ' + shorten(o.subject) + '.' : tripMode === 'task' ? 'Couldn\u2019t find it. Right-click me if I missed one.' : 'That was the best I had.', more ? 7000 : 4200, more && !res.gone && past.length ? { label: 'Bring the last one back', fn: undo } : null);
       mode = 'idle'; trip = null;
     }
     syncInteractive();
@@ -1126,11 +1232,11 @@ body { background: linear-gradient(160deg, var(--wall-a), var(--wall-b) 55%, var
     cardRemaining = ms; cardShownAt = performance.now();
     el.card.style.setProperty('--present-ms', ms + 'ms');
     el.card.classList.remove('paused'); void el.card.offsetWidth; el.card.classList.add('counting');
-    clearTimeout(cardTimer); cardTimer = setTimeout(() => decide('ignore'), ms);
+    clearTimeout(cardTimer); cardTimer = setTimeout(() => { if (!lifting) decide('ignore'); }, ms);
   }
   function pauseCardTimer() { if (!cardTimer) return; clearTimeout(cardTimer); cardTimer = null; cardRemaining -= performance.now() - cardShownAt;
     const sx = Math.max(0, cardRemaining / (presentTimeoutSec * 1000)); el.card.classList.remove('counting'); el.card.classList.add('paused'); el.cardTimer.style.transform = 'scaleX(' + sx + ')'; }
-  function resumeCardTimer() { if (cardTimer || mode !== 'present') return; el.cardTimer.style.transform = ''; startCardTimer(Math.max(3000, cardRemaining)); }
+  function resumeCardTimer() { if (cardTimer || mode !== 'present' || lifting) return; el.cardTimer.style.transform = ''; startCardTimer(Math.max(3000, cardRemaining)); }
   function hideCard(fly) { clearTimeout(cardTimer); cardTimer = null; if (el.card.classList.contains('hidden')) return; el.card.classList.remove('in', 'counting', 'paused'); el.card.classList.add(fly ? 'fly' : 'out'); clearTimeout(hideTimer); hideTimer = setTimeout(() => { el.card.classList.add('hidden'); syncInteractive(); }, 560); }
 
   async function decide(outcome) {
@@ -1139,8 +1245,8 @@ body { background: linear-gradient(160deg, var(--wall-a), var(--wall-b) 55%, var
     // a file you called back and then let fade: you only wanted another look, so nothing is said about it
     if (!(was.recalled && outcome === 'ignore')) bridge.decide({ id: p.id, outcome });
     remember(was); stir();
-    if (outcome === 'accept' || outcome === 'reveal') {
-      hideCard(true); mode = 'happy'; c.carrying = false; setPose('happy'); shed(3);
+    if (outcome === 'accept' || outcome === 'reveal' || outcome === 'carry') {
+      hideCard(outcome !== 'carry'); mode = 'happy'; c.carrying = false; setPose('happy'); shed(3);
       await wait(1300); if (mode === 'happy') { mode = 'idle'; trip = null; }
     } else if (outcome === 'retry') {
       hideCard(false); await wait(120);
@@ -1169,6 +1275,36 @@ body { background: linear-gradient(160deg, var(--wall-a), var(--wall-b) 55%, var
   // under the pointer, so the click landed on empty screen.
   el.card.addEventListener('mouseleave', resumeCardTimer);
 
+  // ---------- Carry: drag the file itself ----------
+  /* From his beak, from the top of the card, or from the nest, into whatever takes files. The page only says which find;
+     the host looks up the file and starts a real Windows drag (main.js, gofer:carry). Let go anywhere but on him and it
+     counts as used; let go on him, or press Esc, and nothing has happened. */
+  let lifting = false, liftedEl = null;
+  function lift(ids, from) {
+    if (!can.carry || lifting || !ids.length) return;
+    lifting = true; cardPress = false; dragging = null; liftedEl = from; if (from) from.classList.add('lifting');
+    if (mode === 'present' || mode === 'waiting') { pauseCardTimer(); c.carrying = false; }
+    bridge.carry(ids);
+  }
+  function lifts(node, ids) { node.setAttribute('draggable', 'true'); node.addEventListener('dragstart', (e) => { e.preventDefault(); e.stopPropagation(); lift(ids(), node); }); }
+  const held1 = () => (trip && trip.proposal ? [trip.proposal.id] : []);
+  lifts(el.grip, held1); lifts(el.cardHead, held1); lifts(el.cardPreview, held1);
+  el.grip.addEventListener('mousedown', (e) => { if (e.button === 0) e.stopPropagation(); }); // a press on the file isn't a press on him, until you let go without dragging it
+  el.grip.addEventListener('mouseup', (e) => { if (e.button !== 0) return; e.stopPropagation(); if (mode === 'waiting') lookAtIt(); else if (mode === 'present') decide('accept'); });
+  el.grip.addEventListener('contextmenu', (e) => { e.preventDefault(); if (mode === 'present') decide('reveal'); });
+  bridge.on('carried', (r) => {
+    lifting = false; if (liftedEl) liftedEl.classList.remove('lifting'); liftedEl = null;
+    const his = trip && trip.proposal && (r.ids || []).includes(trip.proposal.id);
+    if (r.nest) { if (mode === 'idle') { setPose('happy'); shed(2); } }
+    else if (his && r.out && (mode === 'waiting' || mode === 'present')) { clearTimeout(waitTimer); mode = 'present'; decide('carry'); }
+    else if (his) { c.carrying = true; resumeCardTimer(); }
+    syncInteractive();
+  });
+  function placeGrip() {
+    const show = can.carry && (mode === 'present' || mode === 'waiting') && c.carrying && !lifting; el.grip.classList.toggle('hidden', !show);
+    if (show) { el.grip.style.left = Math.round(c.x - 55) + 'px'; el.grip.style.top = Math.round(c.y - 41) + 'px'; }
+  }
+
   // ---------- ask bubble ----------
   /* He gets up and listens. What you type stays with him until you send him: Enter, Go, or the listen key again.
      Click back into your work and he holds the request, poised, for as long as you like. He never leaves early. */
@@ -1176,16 +1312,19 @@ body { background: linear-gradient(160deg, var(--wall-a), var(--wall-b) 55%, var
   const request = () => el.askInput.value.trim();
   function openAsk() {
     const lying = onBelly();
-    mode = 'ask'; held = false; askedAt = performance.now(); stir(); setPose(lying ? 'getup' : 'listen'); c.lookDir = 0; hideStatus(); placeShelf();
-    const l = L(); el.ask.classList.remove('hidden', 'held', 'has');
-    el.ask.style.left = Math.max(8, l.standX - 64 - 316) + 'px'; el.ask.style.top = Math.max(8, l.perchY - 74) + 'px';
+    mode = 'ask'; held = false; askedAt = performance.now(); stir(); setPose(lying ? 'getup' : 'listen'); c.lookDir = 0; hideStatus(); el.hello.classList.add('hidden'); placeShelf();
+    const l = L(); el.ask.classList.remove('hidden', 'held', 'has', 'ears', 'hearing'); el.offer.classList.add('hidden'); el.askMic.classList.toggle('hidden', !can.talk);
+    if (bridge.offer) bridge.offer().then((o) => { if (!o || mode !== 'ask') return; el.offerText.textContent = 'You\u2019ve kept ' + o.kept + ' of the files I brought. Want me to look for them on my own while you work? I\u2019d wait here until you look at me. I\u2019ll only ask this once.'; el.offer.classList.remove('hidden'); });
+    el.ask.classList.toggle('talks', can.talk); el.ask.style.left = Math.max(8, l.standX - 64 - (can.talk ? 400 : 316)) + 'px'; el.ask.style.top = Math.max(8, l.perchY - 74) + 'px';
     el.askInput.value = ''; focusAsk();
     // Windows sometimes refuses the first request for the keyboard (right after another app opened); ask again.
     setTimeout(() => { if (mode === 'ask' && !held && !document.hasFocus()) focusAsk(); }, 250);
   }
   function focusAsk() { held = false; el.ask.classList.remove('held'); bridge.focus(true); setTimeout(() => el.askInput.focus(), 30); }
-  function closeAsk() { el.ask.classList.add('hidden'); held = false; bridge.focus(false); if (mode === 'ask') { mode = 'idle'; lieDown(); } syncInteractive(); }
-  function go() { const q = request(); if (!q) return closeAsk(); el.ask.classList.add('hidden'); held = false; bridge.focus(false); mode = 'idle'; if (UNDO_WORDS.test(q)) undo(); else runTrip('task', q, []); }
+  function closeAsk() { dropMic(); el.ask.classList.add('hidden'); held = false; bridge.focus(false); if (mode === 'ask') { mode = 'idle'; lieDown(); } syncInteractive(); }
+  function go() { const q = request(); if (!q) return closeAsk(); dropMic(); el.ask.classList.add('hidden'); held = false; bridge.focus(false); mode = 'idle'; if (UNDO_WORDS.test(q)) return undo();
+    const subject = can.sets && window.SetWords ? window.SetWords.subject(q) : null; // "the Riverfest stuff" is a set; "the Riverfest budget" is one file
+    if (subject) runTrip('set', q, [], { subject }); else runTrip('task', q, []); }
   function hold() { if (mode !== 'ask' || held) return; held = true; el.ask.classList.add('held'); setPose('ready'); syncInteractive(); }
   /* the listen key */
   function listenKey() {
@@ -1194,12 +1333,65 @@ body { background: linear-gradient(160deg, var(--wall-a), var(--wall-b) 55%, var
     else if (mode === 'present') decide('ignore').then(() => { if (mode === 'idle') openAsk(); });
     else if ((mode === 'idle' || mode === 'happy') && !dragging) { trip = null; openAsk(); }
   }
-  el.askInput.addEventListener('input', () => { // he nods along as you type, and once there's something to do he's ready to go
+  // ---------- Talk: hold the key and say it ----------
+  /* A tap of the listen key does what it always did. Held for a fifth of a second it opens the microphone, and letting go
+     closes it: it is never on otherwise. What you said becomes words on this computer (src/voice/worker.js), the words go
+     in the box for you to check, and he still waits for your go. */
+  const HOLD_MS = 200, LONGEST_MS = 20000;
+  let mic = null, keyHeld = null, hearSeq = 0;
+  const ear = (text) => { el.askEar.textContent = text || ''; el.ask.classList.toggle('ears', !!text); };
+  function closeMic(m) { if (m.stream) m.stream.getTracks().forEach((t) => t.stop()); if (m.ctx) m.ctx.close().catch(() => {}); m.stream = m.ctx = null; el.ask.classList.remove('hearing'); el.ask.style.removeProperty('--level'); }
+  function dropMic() { hearSeq++; if (mic) { const m = mic; mic = null; m.done = true; clearTimeout(m.limit); closeMic(m); } if (keyHeld) { clearTimeout(keyHeld.timer); keyHeld.dropped = true; } ear(''); }
+  async function openMic() {
+    if (!can.talk || mic || mode !== 'ask') return;
+    const m = mic = { parts: [], n: 0, done: false }; hearSeq++; if (bridge.earsWarm) bridge.earsWarm();
+    try {
+      m.stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false });
+      if (m.done) return closeMic(m);
+      m.ctx = new AudioContext({ sampleRate: 16000 }); await m.ctx.audioWorklet.addModule('mic.js'); if (m.done) return closeMic(m);
+      const node = new AudioWorkletNode(m.ctx, 'mic', { numberOfOutputs: 0 });
+      node.port.onmessage = (e) => { if (!m.stream) return; m.parts.push(e.data); m.n += e.data.length; let s = 0; for (const v of e.data) s += v * v; const lv = Math.min(1, Math.sqrt(s / e.data.length) * 9); el.ask.style.setProperty('--level', lv.toFixed(2)); if (lv > 0.25) c.nod = Math.max(c.nod, 0.5 * lv); };
+      m.ctx.createMediaStreamSource(m.stream).connect(node);
+      el.ask.classList.add('hearing'); ear('Listening. Let go when you\u2019ve said it.'); setPose('listen'); m.limit = setTimeout(shutMic, LONGEST_MS);
+    } catch (e) {
+      if (mic === m) mic = null; const was = m.done; m.done = true; closeMic(m); if (was) return;
+      ear(/NotFound/.test(e.name) ? 'I can\u2019t find a microphone.' : 'Windows won\u2019t let me use the microphone. See Settings \u203a Privacy & security \u203a Microphone.');
+      if (bridge.click) bridge.click({ on: 'mic', failed: String(e && e.name) + ': ' + String(e && e.message) });
+    }
+  }
+  async function shutMic() {
+    const m = mic; if (!m || m.done) return; m.done = true; clearTimeout(m.limit); const mine = ++hearSeq;
+    if (m.stream && m.ctx) await wait(160); // the end of the last word
+    if (mic === m) mic = null; const x = new Float32Array(m.n), rate = m.ctx ? m.ctx.sampleRate : 16000; let o = 0; for (const p of m.parts) { x.set(p, o); o += p.length; } m.parts = []; closeMic(m);
+    if (mine !== hearSeq || mode !== 'ask') return;
+    ear('Writing it down\u2026'); const r = x.length > rate * 0.2 ? await bridge.hear(x, rate).catch(() => ({ text: '' })) : { text: '' };
+    if (mine !== hearSeq || mode !== 'ask') return;
+    if (!r.text) { ear('I didn\u2019t catch that. Hold ' + keyName + ' and say it again.'); return; }
+    el.askInput.value = r.text; el.ask.classList.add('has'); setPose('ready'); ear('Did I hear you right? Enter, Go or ' + keyName + ' sends me.');
+  }
+  function listenDown() {
+    if (!can.talk) return listenKey();
+    const again = mode === 'ask'; if (!again) listenKey(); // up he gets, at once
+    const k = keyHeld = { again, talking: false, dropped: false }; k.timer = setTimeout(() => { if (keyHeld === k && !k.dropped && mode === 'ask') { k.talking = true; openMic(); } }, HOLD_MS);
+  }
+  function listenUp() {
+    const k = keyHeld; keyHeld = null; if (!k) return; clearTimeout(k.timer); if (k.dropped) return;
+    if (k.talking) shutMic(); else if (k.again) listenKey();
+  }
+  bridge.on('listen-down', listenDown); bridge.on('listen-up', listenUp);
+  window.addEventListener('keyup', () => { if (keyHeld && bridge.keyUp) bridge.keyUp(); });
+  el.askMic.addEventListener('mousedown', (e) => { if (e.button !== 0) return; e.preventDefault(); e.stopPropagation(); openMic(); });
+  window.addEventListener('mouseup', () => { if (mic && !keyHeld) shutMic(); }, true);
+  const answerOffer = (yes) => (e) => { e.stopPropagation(); if (e.button !== 0) return; el.offer.classList.add('hidden'); if (yes) { bridge.panelSet('autoMode', true); ear('I will. Switch it off any time under \u201cWhat Dodo can do\u201d.'); } el.askInput.focus(); };
+  for (const [b, yes] of [[el.offerYes, true], [el.offerNo, false]]) { b.addEventListener('mousedown', (e) => { e.preventDefault(); e.stopPropagation(); }); b.addEventListener('mouseup', answerOffer(yes)); }
+
+  el.askInput.addEventListener('input', () => { if (!mic) ear(''); // he nods along as you type, and once there's something to do he's ready to go
+    
     c.nod = 1; const has = !!request(); el.ask.classList.toggle('has', has); if (c.pose !== 'getup' || has) setPose(has ? 'ready' : 'listen');
   });
   el.askInput.addEventListener('focus', () => { if (held) { held = false; el.ask.classList.remove('held'); } });
   el.askInput.addEventListener('blur', () => { // you've gone back to your work: hold the request, or give up if there wasn't one
-    setTimeout(() => { if (mode !== 'ask' || (document.hasFocus() && document.activeElement === el.askInput)) return; if (request()) hold(); else if (performance.now() - askedAt > 900) closeAsk(); }, performance.now() - askedAt < 900 ? 1000 : 120);
+    setTimeout(() => { if (mode !== 'ask' || mic || keyHeld || el.ask.classList.contains('ears') || (document.hasFocus() && document.activeElement === el.askInput)) return; if (request()) hold(); else if (performance.now() - askedAt > 900) closeAsk(); }, performance.now() - askedAt < 900 ? 1000 : 120);
   });
   el.askInput.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') { e.preventDefault(); closeAsk(); }
@@ -1235,7 +1427,7 @@ body { background: linear-gradient(160deg, var(--wall-a), var(--wall-b) 55%, var
     const z = [];
     if (c.visible && mode !== 'trip') { const b = bodyCenter(); z.push([Math.round(b.x - 36), Math.round(b.y - 36), 72, 72]); }
     if (shelfItems.length && mode === 'idle') { const l = L(); z.push([l.standX - 24, l.perchY + 6, 52, 34]); }
-    for (const e of [el.card, el.ask, el.shelf].concat(el.status.classList.contains('act') ? [el.status] : [])) if (!e.classList.contains('hidden')) { const r = e.getBoundingClientRect(); if (r.width) z.push([Math.round(r.left) - 6, Math.round(r.top) - 6, Math.round(r.width) + 12, Math.round(r.height) + 12]); }
+    for (const e of [el.card, el.ask, el.shelf, el.grip].concat(el.status.classList.contains('act') ? [el.status] : [])) if (!e.classList.contains('hidden')) { const r = e.getBoundingClientRect(); if (r.width) z.push([Math.round(r.left) - 6, Math.round(r.top) - 6, Math.round(r.width) + 12, Math.round(r.height) + 12]); }
     if (el.cardUndo && !el.card.classList.contains('hidden') && !el.cardUndo.classList.contains('hidden')) { const r = el.cardUndo.getBoundingClientRect(); z.push([r.left, r.top, r.width, r.height].map(Math.round)); } // inside the card already; listed so the Windows click test can aim at it
     const key = JSON.stringify(z);
     if (key !== lastZones) { lastZones = key; lastZonesAt = now; bridge.hitZones(z); }
@@ -1294,30 +1486,44 @@ body { background: linear-gradient(160deg, var(--wall-a), var(--wall-b) 55%, var
      Rest the pointer on him or the nest and the names open; move away and they fold up again. */
   let nestOpen = false, nestTimer = null, nestBump = 0, eggGrow = 1;
   const eggs = new Map(); // find id -> colour; the egg and its name tag match, and a find keeps its colour
-  bridge.on('live', (s) => { liveOn = !!s.on; if (mode === 'idle') { stir(); setPose('perk'); } if (s.note) showStatus(s.note, 3200); if (!liveOn) renderShelf([]); });
-  bridge.on('shelf', (items) => renderShelf(items || []));
-  function renderShelf(items) {
+  bridge.on('live', (s) => { liveOn = !!s.on; if (mode === 'idle') { stir(); setPose('perk'); } if (s.note) showStatus(s.note, 3200); if (!liveOn) renderShelf({ set: nestSet, live: [] }); });
+  bridge.on('shelf', (n) => renderShelf(n || {}));
+  /* n: { set: { id, title, items } | null, live: [items] } */
+  function renderShelf(n) {
+    nestSet = n.set || null; const found = n.live || [], items = (nestSet ? nestSet.items : []).concat(found);
     if (items.some((it) => !eggs.has(it.id))) { nestBump = 1; eggGrow = 0; if (mode === 'idle' && c.pose !== 'doze') setPose('lay'); }
-    shelfItems = items; if (!items.length) nestOpen = false;
+    shelfItems = items; if (!items.length) { nestOpen = false; nestPinned = 0; }
     for (const id of [...eggs.keys()]) if (!items.some((it) => it.id === id)) eggs.delete(id);
-    for (const it of items) if (!eggs.has(it.id)) eggs.set(it.id, ['red', 'yellow', 'blue'].find((k) => ![...eggs.values()].includes(k)) || 'red');
+    for (const it of items) if (!eggs.has(it.id)) eggs.set(it.id, ['red', 'yellow', 'blue'].map((k) => [k, [...eggs.values()].filter((v) => v === k).length]).sort((a, b) => a[1] - b[1])[0][0]);
     el.shelf.innerHTML = '';
-    if (items.length) { const h = document.createElement('div'); h.className = 'shelf-head'; h.textContent = 'Found while you work'; el.shelf.appendChild(h); }
-    for (const it of items) {
+    if (nestSet) {
+      const h = document.createElement('div'), b = document.createElement('b'); h.className = 'shelf-head set'; b.textContent = nestSet.title; h.append(b, ' \u00b7 ' + nestSet.items.length + (nestSet.items.length === 1 ? ' file' : ' files'));
+      if (can.carry) { h.classList.add('can-carry'); h.title = 'Drag this to take all of them'; const all = nestSet.items.map((it) => it.id); lifts(h, () => all); }
+      el.shelf.appendChild(h); nestSet.items.forEach((it) => el.shelf.appendChild(chipFor(it, true)));
+      const acts = document.createElement('div'); acts.className = 'shelf-acts';
+      const act = (text, cls, fn) => { const b2 = document.createElement('button'); b2.type = 'button'; b2.className = cls; b2.textContent = text; b2.addEventListener('mousedown', (e) => e.stopPropagation()); b2.addEventListener('mouseup', (e) => { e.stopPropagation(); if (e.button === 0) fn(); }); acts.appendChild(b2); };
+      act('Put away', 'clear', () => { bridge.setClear(); if (mode === 'idle') lieDown(); });
+      act(nestSet.items.length === 1 ? 'Open it' : 'Open all ' + nestSet.items.length, 'all', () => { bridge.setOpen(); if (mode === 'idle') { stir(); setPose('happy'); shed(3); } });
+      el.shelf.appendChild(acts);
+    }
+    if (found.length) { const h = document.createElement('div'); h.className = 'shelf-head'; h.textContent = 'Found while you work'; el.shelf.appendChild(h); found.forEach((it) => el.shelf.appendChild(chipFor(it, false))); }
+    placeShelf(); syncInteractive();
+  }
+  /* one row of the nest. A file from a set opens at once, since you asked for it; one he found himself shows its card first. */
+  function chipFor(it, asked) {
       const chip = document.createElement('div'); chip.className = 'chip ' + eggs.get(it.id); chip.title = (it.reason ? it.reason + '\n' : '') + it.path;
       const ext = document.createElement('span'); ext.className = 'cx'; ext.textContent = (it.ext || 'file').replace('.', '').toUpperCase().slice(0, 4);
       const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = it.name;
-      const x = document.createElement('button'); x.className = 'x'; x.type = 'button'; x.textContent = '\u00d7'; x.title = 'Not useful';
+      const x = document.createElement('button'); x.className = 'x'; x.type = 'button'; x.textContent = '\u00d7'; x.title = asked ? 'Doesn\u2019t belong with these' : 'Not useful';
       chip.append(ext, nm, x);
       chip.addEventListener('mousedown', (e) => e.stopPropagation());
       chip.addEventListener('mouseup', (e) => {
         if (e.button !== 0) return; e.stopPropagation();
         if (x.contains(e.target)) { bridge.shelfDrop(it.id); return; }
-        presentFromShelf(it.id);
+        if (asked) bridge.shelfTake(it.id).then((p) => { if (p) bridge.decide({ id: p.id, outcome: 'accept' }); }); else presentFromShelf(it.id);
       });
-      el.shelf.appendChild(chip);
-    }
-    placeShelf(); syncInteractive();
+      if (can.carry) { chip.classList.add('can-carry'); lifts(chip, () => [it.id]); }
+      return chip;
   }
   function placeShelf() {
     const show = shelfItems.length > 0 && mode === 'idle' && nestOpen;
@@ -1327,8 +1533,11 @@ body { background: linear-gradient(160deg, var(--wall-a), var(--wall-b) 55%, var
     el.shelf.style.right = (l.W - (l.standX - 34)) + 'px';
     el.shelf.style.top = Math.max(8, Math.min(l.H - el.shelf.offsetHeight - 8, l.perchY - 6)) + 'px';
   }
+  /* A set you asked for opens by itself, and folds away once you've left it alone for a while. */
+  let nestPinned = 0;
+  function pinNest() { nestOpen = true; const n = nestPinned = Date.now(); setTimeout(() => { if (nestPinned === n) { nestPinned = 0; peekNest(); } }, Math.max(20, presentTimeoutSec * 1.5) * 1000); }
   function peekNest() {
-    const on = mode === 'idle' && shelfItems.length > 0 && (hover || overNest(mouse.x, mouse.y) || (nestOpen && el.shelf.contains(document.elementFromPoint(mouse.x, mouse.y))));
+    const on = mode === 'idle' && shelfItems.length > 0 && (nestPinned || hover || overNest(mouse.x, mouse.y) || (nestOpen && el.shelf.contains(document.elementFromPoint(mouse.x, mouse.y))));
     if (on) { clearTimeout(nestTimer); nestTimer = null; if (!nestOpen) { nestOpen = true; placeShelf(); } }
     else if (nestOpen && !nestTimer) nestTimer = setTimeout(() => { nestTimer = null; nestOpen = false; placeShelf(); syncInteractive(); }, 700); // time to cross the gap
   }
@@ -1346,10 +1555,13 @@ body { background: linear-gradient(160deg, var(--wall-a), var(--wall-b) 55%, var
   bridge.on('resize', () => resize());
   bridge.on('undo', () => undo());
   bridge.on('listen', () => listenKey());
+  function tools(s) { for (const k in can) if (s[k] != null) can[k] = !!s[k]; if (s.key) keyName = s.key; el.card.classList.toggle('can-carry', can.carry); el.cardHow.title = 'Right-click to show it in its folder'; el.cardHow.textContent = can.carry ? 'drag it where you need it' : 'right-click to show in folder';
+    el.ask.querySelector('.typing').textContent = can.talk ? 'Type it, or hold ' + keyName + ' and say it \u00b7 Esc to cancel' : 'He stays put until you press Enter or Go \u00b7 Esc to cancel';
+    if (!can.talk) dropMic(); if (shelfItems.length) renderShelf({ set: nestSet, live: shelfItems.filter((it) => !nestSet || !nestSet.items.includes(it)) }); }
   bridge.on('ask', () => { if (mode === 'waiting') lookAtIt(); else if (mode === 'ask') focusAsk(); else if (mode === 'idle' && !dragging) openAsk(); });
   let lastSentMode = null;
   setInterval(() => { if (mode !== lastSentMode) { lastSentMode = mode; if (bridge.mode) bridge.mode(mode); } }, 400);
-  bridge.on('settings', (s) => { if (s.pace) pace = s.pace; if (s.presentTimeoutSec) presentTimeoutSec = s.presentTimeoutSec; if (s.holdMin) holdMs = s.holdMin * 60000; if (s.eyelineFrac) { eyelineFrac = s.eyelineFrac; if (mode === 'idle') snapToPerch(); } });
+  bridge.on('settings', (s) => { tools(s); if (s.pace) pace = s.pace; if (s.presentTimeoutSec) presentTimeoutSec = s.presentTimeoutSec; if (s.holdMin) holdMs = s.holdMin * 60000; if (s.eyelineFrac) { eyelineFrac = s.eyelineFrac; if (mode === 'idle') snapToPerch(); } });
 
   // ---------- drawing ----------
   function drawCreature(t) {
@@ -1374,12 +1586,13 @@ body { background: linear-gradient(160deg, var(--wall-a), var(--wall-b) 55%, var
     ctx.clearRect(0, 0, l.W, l.H);
     for (let i = puffs.length - 1; i >= 0; i--) { const p = puffs[i]; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 40 * dt; p.life -= dt * 1.6; p.r += 7 * dt; if (p.life <= 0) puffs.splice(i, 1); else CR.drawPuff(ctx, p.x, p.y, p.r, p.life * 0.6); }
     // the nest, then the perch, then him: his perch stays put while he's away, which is how you know he's looking
-    if (shelfItems.length) { nestBump = Math.max(0, nestBump - dt * 2); eggGrow = Math.min(1, eggGrow + dt * 2.2); ctx.save(); ctx.translate(l.standX + 2, l.perchY + 22); CR.drawNest(ctx, shelfItems.slice(0, 3).map((it) => CR.colors[eggs.get(it.id)]), Math.sin(nestBump * 14) * nestBump * 0.25, eggGrow); ctx.restore(); }
+    if (shelfItems.length) { nestBump = Math.max(0, nestBump - dt * 2); eggGrow = Math.min(1, eggGrow + dt * 2.2); ctx.save(); ctx.translate(l.standX + 2, l.perchY + 22); CR.drawNest(ctx, shelfItems.slice(0, 5).map((it) => CR.colors[eggs.get(it.id)]), Math.sin(nestBump * 14) * nestBump * 0.25, eggGrow); ctx.restore(); }
     ctx.save(); ctx.translate(l.W - 2, l.perchY); CR.drawPerch(ctx, { live: liveOn, t }); ctx.restore();
     for (let i = feathers.length - 1; i >= 0; i--) { const s = feathers[i]; s.vy = Math.min(38, s.vy + 90 * dt); s.x += (s.vx + Math.sin(now / 260 + i) * 22) * dt; s.y += s.vy * dt; s.rot += s.vr * dt; s.alpha -= dt * 0.75; if (s.alpha <= 0) feathers.splice(i, 1); else CR.drawFeather(ctx, s); }
     for (let i = glints.length - 1; i >= 0; i--) { const g = glints[i]; g.life -= dt * 3.2; if (g.life <= 0) glints.splice(i, 1); else CR.drawGlint(ctx, g.x, g.y, g.life); }
     if (c.visible) drawCreature(t);
     if (mode === 'present' && !el.card.classList.contains('hidden')) positionCard();
+    placeGrip();
     reportZones(now);
     if (!el.status.classList.contains('hidden') && !indexReady) { el.status.style.left = Math.max(8, l.standX - 66 - el.status.offsetWidth) + 'px'; el.status.style.top = (l.perchY - 50) + 'px'; }
   }
@@ -1389,7 +1602,7 @@ body { background: linear-gradient(160deg, var(--wall-a), var(--wall-b) 55%, var
     resize();
     try {
       const s = await bridge.getState();
-      indexReady = !!s.ready; docCount = s.count || 0; presentTimeoutSec = s.presentTimeoutSec || 14; pace = s.pace || 'moderate'; eyelineFrac = s.eyelineFrac || 0.22; holdMs = (s.holdMin || 10) * 60000; firstRun = !!s.firstRun;
+      indexReady = !!s.ready; docCount = s.count || 0; presentTimeoutSec = s.presentTimeoutSec || 14; pace = s.pace || 'moderate'; eyelineFrac = s.eyelineFrac || 0.22; holdMs = (s.holdMin || 10) * 60000; firstRun = !!s.firstRun; tools(s);
     } catch (e) { /* mock bridges may not implement everything */ }
     snapToPerch();
     if (!indexReady) { setPose('read'); showStatus('Reading your folders…', 0); }
@@ -1398,11 +1611,12 @@ body { background: linear-gradient(160deg, var(--wall-a), var(--wall-b) 55%, var
   })();
 
   // expose a little for the demo page
-  window.__gofer = { runTrip, undo, state: () => mode, play: (n) => { if (mode !== 'idle' || !CR.PHASES[n]) return; stir(); setPose(n); if (!CR.PHASES[n].once || n === 'getup' || n === 'oops') { clearTimeout(poseTimer); poseTimer = setTimeout(() => { if (mode === 'idle' && c.pose === n) lieDown(); }, CR.PHASES[n].once || 6000); } }, pose: () => c.pose, where: () => [c.x, c.y, c.scale, c.view, c.visible, c.pose], setHoldMs: (ms) => { holdMs = ms; } };
+  window.__gofer = { runTrip, undo, lift: () => lift(held1(), el.cardHead), ask: () => (mode === 'ask' ? { text: el.askInput.value, ear: el.askEar.textContent, mic: !!mic } : null), state: () => mode, play: (n) => { if (mode !== 'idle' || !CR.PHASES[n]) return; stir(); setPose(n); if (!CR.PHASES[n].once || n === 'getup' || n === 'oops') { clearTimeout(poseTimer); poseTimer = setTimeout(() => { if (mode === 'idle' && c.pose === n) lieDown(); }, CR.PHASES[n].once || 6000); } }, pose: () => c.pose, where: () => [c.x, c.y, c.scale, c.view, c.visible, c.pose], setHoldMs: (ms) => { holdMs = ms; } };
 })();
 
 </script>
 <script>
+const PANEL_PAGE = "<!doctype html>\n<html lang=\"en\">\n<head>\n  <meta charset=\"utf-8\">\n  \n  <title>What Dodo can do</title>\n  <style>:root { --bg: #ffffff; --ink: #17233f; --dim: #56627c; --rule: #dfe5ef; --off: #b4bfd1; --blue: #2e72e8; --red: #e8412f; --yellow: #fdc41f; --btn: #eef2f9; --sky: #e6effd; }\n@media (prefers-color-scheme: dark) { :root { --bg: #101a33; --ink: #f3f6fd; --dim: #a9b6d2; --rule: #263354; --off: #46557a; --blue: #6a9cf5; --btn: #1e2b4c; --sky: #182647; color-scheme: dark; } }\n* { box-sizing: border-box; }\nhtml, body { margin: 0; height: 100%; }\nbody { background: var(--bg); color: var(--ink); font: 14px/1.5 \"Segoe UI Variable Text\", \"Segoe UI\", system-ui, -apple-system, sans-serif; -webkit-user-select: none; user-select: none; }\nmain { padding: 0 28px; max-width: 640px; margin: 0 auto; }\nheader { display: flex; align-items: center; gap: 18px; background: var(--sky); margin: 0 -28px; padding: 14px 28px 14px 20px; }\n#him { width: 130px; height: 100px; flex: none; }\nh1 { font-size: 22px; line-height: 1.2; font-weight: 650; margin: 0 0 4px; }\nheader p { margin: 0; color: var(--dim); }\nh2 { font-size: 13px; font-weight: 650; color: var(--blue); margin: 20px 0 2px; }\n.row { display: flex; align-items: center; gap: 20px; padding: 11px 0; border-bottom: 1px solid var(--rule); }\nsection .row:last-child { border-bottom: 0; }\nlabel.row { cursor: pointer; }\n.row > span { flex: 1; min-width: 0; }\n.row b { font-weight: 600; display: block; }\n.row small { display: block; font-size: 13px; line-height: 1.45; color: var(--dim); }\n.row small.fact { color: var(--ink); margin-top: 3px; } .row small.warn { color: var(--red); margin-top: 3px; }\n[hidden] { display: none !important; }\nkbd { font: inherit; font-weight: 600; color: var(--ink); white-space: nowrap; }\ninput[role=switch] { appearance: none; flex: none; width: 42px; height: 24px; margin: 0; border-radius: 12px; background: var(--off); position: relative; cursor: pointer; transition: background 140ms ease; }\ninput[role=switch]::after { content: \"\"; position: absolute; left: 3px; top: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: transform 160ms cubic-bezier(.2,1.3,.4,1); }\ninput[role=switch]:checked { background: #2e72e8; } input[role=switch]:checked::after { transform: translateX(18px); }\ninput[role=switch]:disabled { opacity: 0.45; cursor: default; }\nbutton { font: inherit; }\n:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }\n.btn { flex: none; background: var(--btn); color: var(--ink); border: 1px solid var(--rule); border-radius: 8px; padding: 6px 13px; cursor: pointer; }\n.btn:hover { border-color: var(--blue); }\n.btn.main { background: var(--yellow); color: #17233f; border-color: transparent; font-weight: 600; padding: 7px 20px; }\n.link { background: none; border: 0; padding: 0; color: var(--blue); text-decoration: underline; cursor: pointer; }\n.seg { display: flex; flex: none; border: 1px solid var(--rule); border-radius: 8px; overflow: hidden; }\n.seg button { background: transparent; color: var(--dim); border: 0; border-left: 1px solid var(--rule); padding: 6px 12px; cursor: pointer; } .seg button:first-child { border-left: 0; }\n.seg button[aria-checked=true] { background: #2e72e8; color: #fff; }\n.seg button:focus-visible { outline-offset: -3px; }\nfooter { position: sticky; bottom: 0; background: var(--bg); border-top: 1px solid var(--rule); margin: 0 -28px; padding: 12px 28px; display: flex; align-items: center; justify-content: space-between; gap: 16px; color: var(--dim); font-size: 13px; }\n@media (prefers-reduced-motion: reduce) { input[role=switch], input[role=switch]::after { transition: none; } }\n</style>\n</head>\n<body>\n  <main>\n    <header>\n      <canvas id=\"him\" width=\"260\" height=\"200\" aria-hidden=\"true\"></canvas>\n      <div>\n        <h1>What Dodo can do</h1>\n        <p id=\"intro\">Switch on what you want. Anything that listens or acts by itself starts off.</p>\n      </div>\n    </header>\n\n    <section id=\"decide\" hidden><h2>One thing to decide now</h2></section>\n\n    <section>\n      <h2>When you ask</h2>\n      <label class=\"row\"><span><b>Carry</b><small>Drag a file from his beak, the card or the nest straight into an email, a chat or an upload box.</small></span><input type=\"checkbox\" role=\"switch\" data-key=\"carry\"></label>\n      <label class=\"row\"><span><b>The Set</b><small>Ask for “the Riverfest stuff” and he brings every file that goes with it. One click opens them all.</small></span><input type=\"checkbox\" role=\"switch\" data-key=\"sets\"></label>\n      <label class=\"row\"><span><b>Talk</b><small>Hold <kbd class=\"key\">Ctrl+Alt+B</kbd> and say what you need. He shows you the words and waits for your go. The microphone is on only while you hold the key, and your voice never leaves this PC or gets saved. English only.</small><small id=\"talkMissing\" class=\"warn\" hidden>This copy of Dodo was built without his speech files, so Talk isn’t available.</small></span><input type=\"checkbox\" role=\"switch\" data-key=\"talk\"></label>\n      <label class=\"row\"><span><b>Search by meaning</b><small>Finds a file by what it’s about, even when you don’t remember the words in it.</small></span><input type=\"checkbox\" role=\"switch\" data-key=\"semantic\"></label>\n      <div class=\"row\"><span><b id=\"paceLabel\">How fast he flies</b></span><div class=\"seg\" role=\"radiogroup\" aria-labelledby=\"paceLabel\"><button type=\"button\" role=\"radio\" data-pace=\"quick\">Quick</button><button type=\"button\" role=\"radio\" data-pace=\"moderate\">Moderate</button><button type=\"button\" role=\"radio\" data-pace=\"gliding\">Gliding</button></div></div>\n    </section>\n\n    <section>\n      <h2>On his own</h2>\n      <label class=\"row\"><span><b>Go looking on his own</b><small>He notices what you’re working on and fetches a file that might help, then waits at the edge until you look.</small><small id=\"rate\" class=\"fact\" hidden></small></span><input type=\"checkbox\" role=\"switch\" data-key=\"autoMode\"></label>\n      <label class=\"row\"><span><b>Live session</b><small>For one sitting: he keeps looking while you work and leaves what he finds in his nest. Ends when you switch it off or quit.</small></span><input type=\"checkbox\" role=\"switch\" data-key=\"live\"></label>\n    </section>\n\n    <section>\n      <h2>On this PC</h2>\n      <label class=\"row\" id=\"autostartRow\"><span><b>Start with Windows</b><small id=\"autostartText\">He’s on his perch when you log in.</small></span><input type=\"checkbox\" role=\"switch\" data-key=\"autostart\"></label>\n      <label class=\"row\"><span><b>Keep a search log</b><small>A readable record of every search, for checking his work. <button type=\"button\" class=\"link\" id=\"openLog\">Open it</button></small></span><input type=\"checkbox\" role=\"switch\" data-key=\"searchLog\"></label>\n      <div class=\"row\"><span><b>Where he looks</b><small id=\"folders\"></small></span><button type=\"button\" class=\"btn\" data-do=\"folders\">Choose folders…</button></div>\n      <div class=\"row\"><span><b>What he’s noted about you</b><small>The files you opened, and what you kept or turned down. It stays on this PC.</small></span><button type=\"button\" class=\"btn\" data-do=\"erase\">Erase…</button></div>\n    </section>\n\n    <footer><span id=\"kept\"></span><button type=\"button\" class=\"btn main\" data-do=\"close\" id=\"done\">Done</button></footer>\n  </main>\n  <script>window.gofer = window.parent.gofer;<\/script><script>/* Dodo — the bird, drawn with canvas primitives.\n   Shared between the Electron renderer, the web demo and tools/make-icons.js (UMD).\n   Local coordinates: origin = between his feet, +y = toward the feet, +x = the way he faces.\n   Every shape is original to this project; there are no image assets behind him. */\n(function (root, factory) {\n  if (typeof module === 'object' && module.exports) module.exports = factory();\n  else root.Creature = factory();\n})(typeof self !== 'undefined' ? self : this, function () {\n  'use strict';\n\n  const C = {\n    line: '#17233F',\n    blue: '#2E72E8', blueDark: '#1D52B4', blueLight: '#8DB8FF',\n    red: '#E8412F', redDark: '#B62B1D',\n    yellow: '#FDC41F', yellowDark: '#DE9C06', yellowLight: '#FFE38A',\n    white: '#FFFFFF', face: '#FFF4DF', eye: '#FFFFFF', membrane: 'rgba(196,214,240,0.86)', membraneEdge: '#F4F8FF', lid: '#F1DDB8', pupil: '#17233F', mouth: '#8A5A00',\n    paper: '#FFFFFF', paperLine: '#AEB8CB', paperEdge: '#5E6B86', paperFold: '#E3E9F4',\n    perch: '#F7F9FD', perchEdge: '#17233F', straw: '#E9C77B', strawDark: '#A97F33',\n    live: '#2FBF71', shadow: 'rgba(10,20,45,0.20)'\n  };\n\n  function ellipse(ctx, x, y, rx, ry, fill, stroke, lw, rot) {\n    ctx.beginPath(); ctx.ellipse(x, y, rx, ry, rot || 0, 0, Math.PI * 2);\n    if (fill) { ctx.fillStyle = fill; ctx.fill(); }\n    if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw || 2; ctx.stroke(); }\n  }\n  function rrect(ctx, x, y, w, h, r, fill, stroke, lw) {\n    ctx.beginPath(); ctx.roundRect(x, y, w, h, r);\n    if (fill) { ctx.fillStyle = fill; ctx.fill(); }\n    if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw || 1.5; ctx.stroke(); }\n  }\n  /* pts: [[x,y] | [cx,cy,x,y] | [c1x,c1y,c2x,c2y,x,y], …] */\n  function path(ctx, pts, close) {\n    ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]);\n    for (let i = 1; i < pts.length; i++) { const p = pts[i]; if (p.length === 2) ctx.lineTo(p[0], p[1]); else if (p.length === 4) ctx.quadraticCurveTo(p[0], p[1], p[2], p[3]); else ctx.bezierCurveTo(p[0], p[1], p[2], p[3], p[4], p[5]); }\n    if (close) ctx.closePath();\n  }\n  function shape(ctx, pts, fill, lw) { ctx.lineJoin = 'round'; ctx.lineCap = 'round'; path(ctx, pts, true); ctx.fillStyle = fill; ctx.fill(); if (lw !== 0) { ctx.strokeStyle = C.line; ctx.lineWidth = lw || 2; ctx.stroke(); } }\n\n  /* A sheet of paper, origin = the top edge where he grips it. */\n  function drawPaper(ctx, x, y, angle, scale) {\n    ctx.save(); ctx.translate(x, y); ctx.rotate(angle || 0); ctx.scale(scale || 1, scale || 1);\n    rrect(ctx, -10, -3, 20, 26, 2.5, C.paper, C.paperEdge, 1.5);\n    ctx.lineWidth = 1.7; ctx.lineCap = 'round';\n    [[C.blue, 5], [C.paperLine, 6], [C.paperLine, 6], [C.paperLine, 1]].forEach(([col, to], i) => { const yy = 4.5 + i * 4.6; ctx.strokeStyle = col; ctx.beginPath(); ctx.moveTo(-6, yy); ctx.lineTo(to, yy); ctx.stroke(); });\n    ctx.beginPath(); ctx.moveTo(4, 23); ctx.lineTo(10, 17); ctx.lineTo(4, 17); ctx.closePath(); ctx.fillStyle = C.paperFold; ctx.fill(); ctx.strokeStyle = C.paperEdge; ctx.lineWidth = 1; ctx.stroke();\n    ctx.restore();\n  }\n\n  /* what he's holding: true or 1 is one sheet, more is a small fanned stack */\n  function drawHeld(ctx, x, y, angle, n) { const k = Math.min(3, n === true ? 1 : n || 1); for (let i = k - 1; i >= 0; i--) drawPaper(ctx, x, y, angle + (i === 0 ? 0 : i === 1 ? 0.2 : -0.18), 1); }\n\n  /* a shape in one colour with a white tip */\n  function tipped(ctx, pts, fill, tx, ty, r) {\n    path(ctx, pts, true); ctx.fillStyle = fill; ctx.fill();\n    ctx.save(); path(ctx, pts, true); ctx.clip(); ellipse(ctx, tx, ty, r, r + 2, C.white, null); ctx.restore();\n    path(ctx, pts, true); ctx.strokeStyle = C.line; ctx.lineWidth = 2; ctx.lineJoin = 'round'; ctx.stroke();\n  }\n  /* One wing, hinged at the shoulder: comically small, which is the joke. lift: -1 (down) … 1 (up); null = folded. */\n  function wing(ctx, x, y, lift, far, bend) {\n    ctx.save(); ctx.translate(x, y);\n    const main = far ? C.redDark : C.red, dark = far ? '#8E2015' : C.redDark;\n    if (lift == null) {\n      tipped(ctx, [[6, -5], [9, 5, -2, 7], [-9, 9, -15, 4], [-12, 2, -13, 0], [-10, -8, 6, -5]], main, -15.5, 3, 7);\n      ctx.strokeStyle = dark; ctx.lineWidth = 1.6; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(-7, 3); ctx.quadraticCurveTo(-3, 4, 1, 2); ctx.stroke();\n    } else {\n      ctx.rotate(lift * 0.95 + 0.1);\n      const b = (bend || 0) * 7; // the tip trails behind the stroke\n      tipped(ctx, [[4, 3], [1, -7 + b * 0.1, -9, -7.5 + b * 0.35], [-19, -8 + b * 0.8, -23, -2 + b], [-24, 3 + b, -18, 4 + b * 0.8], [-15, 8 + b * 0.5, -10, 6.5 + b * 0.35], [-3, 9, 4, 3]], main, -23, -1 + b, 8.5);\n      ctx.strokeStyle = dark; ctx.lineWidth = 1.5; ctx.lineCap = 'round';\n      ctx.beginPath(); ctx.moveTo(-12, 0); ctx.lineTo(-6, -1); ctx.moveTo(-10, 3.4); ctx.lineTo(-4, 2.4); ctx.stroke();\n    }\n    ctx.restore();\n  }\n\n  /* The tail: three tall, full plumes, origin at the rump. */\n  function tail(ctx) {\n    shape(ctx, [[4, 7], [-9, 9, -14, 1], [-17, -6, -10, -7], [-3, -7, 4, -1]], C.yellow);\n    shape(ctx, [[6, 3], [-8, 0, -12, -12], [-14, -21, -7, -20], [0, -19, 1, -11], [2, -5, 8, -3]], C.yellow);\n    shape(ctx, [[8, 0], [-1, -7, -1, -17], [-1, -26, 5, -24], [11, -22, 10, -13], [9, -6, 12, -3]], C.yellowLight);\n  }\n  /* the same tail from behind: a fan */\n  function tailFan(ctx) {\n    const leaf = [[-3.5, 5], [-7, -6, -5.5, -13], [-4, -20, 0, -20], [4, -20, 5.5, -13], [7, -6, 3.5, 5]];\n    for (const a of [-0.72, 0.72]) { ctx.save(); ctx.rotate(a); shape(ctx, leaf, C.yellow); ctx.restore(); }\n    shape(ctx, leaf, C.yellowLight);\n  }\n\n  function foot(ctx, x, y, dark) {\n    const p = () => { ctx.beginPath(); ctx.moveTo(x - 1, y - 8); ctx.lineTo(x, y - 1.8); ctx.moveTo(x - 3.4, y - 1.6); ctx.lineTo(x + 6, y - 1.6); };\n    ctx.lineCap = 'round'; ctx.lineJoin = 'round';\n    p(); ctx.strokeStyle = C.line; ctx.lineWidth = 6.4; ctx.stroke();\n    p(); ctx.strokeStyle = dark ? C.yellowDark : C.yellow; ctx.lineWidth = 3.2; ctx.stroke();\n  }\n  /* in the air his legs trail behind, toes back */\n  function trailingLeg(ctx, x, y, dark) {\n    const p = () => { ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - 9, y + 4.5); ctx.lineTo(x - 14, y + 3); };\n    ctx.lineCap = 'round'; ctx.lineJoin = 'round';\n    p(); ctx.strokeStyle = C.line; ctx.lineWidth = 6.4; ctx.stroke();\n    p(); ctx.strokeStyle = dark ? C.yellowDark : C.yellow; ctx.lineWidth = 3.2; ctx.stroke();\n  }\n\n  // ---------- how he moves ----------\n  /* Every phase is a set of targets for the same few joints. Between him and the target sits a spring on each joint,\n     and that is where the life comes from: the head is quick and leads, the body follows, the tail is loose and arrives\n     last with some overshoot. Winding up, squashing, stretching and settling are in the phases themselves.\n       flat  lying on his belly              drop  body settled onto the legs   hop   feet off the perch\n       lean  whole body, + = forward         hx,hy head and neck                tilt  head, + = beak down\n       tail  + = up    spread/lift/bend  wings out, up/down, tip trailing       puff  chest full of air\n       lid   0 open … 1 shut                 look/gaze  pupils                  beak  open\n       shake side to side                    smile, brow, air (legs trail), zzz, ask, book\n     pt = seconds in this phase, t = running clock, x = { flap, nod, look }. Two rules from docs/behavior.md live here:\n     `wait` only breathes, and anything that moves a lot is something you asked for or just did. */\n  const REST = { flat: 0, drop: 0, hop: 0, lean: 0, hx: 0, hy: 0, tilt: 0, tail: 0, spread: 0, lift: 0, bend: 0, puff: 0, lid: 0, look: 0, gaze: 0.3, beak: 0, shake: 0, smile: 0, brow: 0, air: 0, zzz: 0, ask: 0, book: 0 };\n  /* [how quick, how damped]: under 1 overshoots */\n  const SPRING = { flat: [11, 0.8], drop: [13, 0.5], hop: [17, 0.62], lean: [11, 0.5], hx: [13, 0.6], hy: [13, 0.55], tilt: [12, 0.52], tail: [8.5, 0.3], spread: [16, 0.78], lift: [30, 0.62], bend: [20, 0.5], puff: [9, 0.8],\n    lid: [24, 1], look: [17, 0.85], gaze: [15, 0.9], beak: [20, 0.6], shake: [70, 0.9], smile: [40, 1], brow: [16, 0.7], air: [24, 1], zzz: [4, 1], ask: [15, 0.5], book: [12, 0.7] };\n  const sin = Math.sin, cos = Math.cos, PI = Math.PI;\n  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));\n  const fade = (pt, d) => { const u = clamp(1 - pt / d, 0, 1); return u * u * (3 - 2 * u); };           // 1 → 0, soft at both ends\n  const rise = (pt, a, b) => { const u = clamp((pt - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); }; // 0 → 1 between a and b\n  /* a wing beat: the push down is quicker than the lift, and he bobs against it */\n  const beatOf = (f) => sin(f + 0.45 * sin(f));\n  const belly = (t, o) => Object.assign({ flat: 1, drop: 7, hx: 1.5, hy: 3.5 + sin(t * 1.6 - 0.7) * 0.9, puff: sin(t * 1.6), tail: -0.1 + sin(t * 0.8) * 0.05, lid: 0.12 }, o);\n  const PHASES = {\n    rest:   { label: 'Resting on his belly', f: (pt, t, x) => belly(t, { tilt: (x.look || 0) * 0.07 }) },\n    doze:   { label: 'Dozing', pep: 0.4, f: (pt, t) => belly(t * 0.65, { hx: -3, hy: 10 + sin(t * 1.05 - 0.7) * 1.4, tilt: 0.36, lid: 1, tail: -0.2, zzz: 1 }) },\n    settle: { label: 'Settling down', once: 1150, next: 'rest', f: (pt, t) => { const down = rise(pt, 0.12, 0.6), w = sin(pt * 15) * fade(Math.max(0, pt - 0.35), 0.75); // a look down, a slow sink, then the shuffle of a hen on a nest\n      return { flat: down > 0.6 ? 1 : 0, drop: 7 * down, hx: 1 + down, hy: 5 * sin(PI * clamp(pt / 0.7, 0, 1)) + 3.5 * down, tilt: 0.22 * sin(PI * clamp(pt / 0.7, 0, 1)), shake: pt > 0.35 ? w * 1.7 : 0, tail: 0.12 + w * 0.25, lid: 0.3 * down, spread: pt > 0.3 && pt < 0.75 ? 0.5 : 0, lift: -0.3 + w * 0.15 }; } },\n    getup:  { label: 'Getting up', once: 720, next: 'listen', f: (pt) => (pt < 0.2 ? { flat: 1, drop: 9, hx: 2, hy: 6, lid: 0.3, tail: -0.25, tilt: 0.12, spread: 0.45, lift: 0.5 } // winds up…\n      : { flat: 0, drop: -1.5 * fade(pt - 0.2, 0.4), hop: pt < 0.42 ? 5 : 0, hy: -4 * fade(pt - 0.2, 0.5), puff: 0.8, spread: pt < 0.5 ? 1 : 0, lift: -0.6 + pt, tail: 0.25, beak: 0.3 }) },  // …and up\n    peer:   { label: 'Looking around', once: 3000, next: 'rest', f: (pt, t) => { const a = pt < 0.25 ? 0 : pt < 1.45 ? -1 : 1; return belly(t, { hy: 0.5 + (pt > 1.35 && pt < 1.6 ? 3 : 0), hx: 1 + a * 2, tilt: a * 0.14, look: pt < 0.12 ? 0 : pt < 1.3 ? -1 : 1, lid: 0 }); } }, // eyes first, then the head\n    preen:  { label: 'Preening', once: 3200, next: 'rest', f: (pt, t) => { const on = rise(pt, 0.1, 0.55) * (1 - rise(pt, 2.4, 2.9)); return belly(t, { hx: 1.5 - 6 * on, hy: 3.5 + 4 * on, tilt: on * (1.0 + sin(pt * 13) * 0.08), lid: 0.12 + 0.6 * on, spread: on > 0.5 ? 0.45 : 0, lift: 0.1, tail: sin(pt * 5) * 0.08 }); } },\n    ruffle: { label: 'Ruffling his feathers', once: 1300, next: 'rest', f: (pt, t) => { const wind = pt < 0.25, e = wind ? 0 : fade(pt - 0.25, 0.8); return belly(t, { puff: wind ? 1.6 : 1.6 * e, hy: wind ? 0 : 3, shake: sin(pt * 40) * 1.9 * e, spread: e > 0.2 ? 0.55 : 0, lift: -0.35 + sin(pt * 36) * 0.25, tail: 0.1 + sin(pt * 30) * 0.3 * e, lid: 0.7 * e }); } },\n    perk:   { label: 'Perking up', once: 950, next: 'rest', f: (pt, t) => { const e = fade(pt, 0.9); return belly(t, { drop: 7 - 3 * e, hy: 3.5 - 7 * e, puff: e * 1.3, spread: e > 0.35 ? 0.8 : 0, lift: 0.7, tail: 0.4 * e, lid: 0 }); } },\n    listen: { label: 'Listening', f: (pt, t, x) => ({ hx: 3.5, hy: -1.5 + sin(t * 1.9 - 0.6) * 0.6 + (x.nod || 0) * 4, tilt: -0.08 + sin(pt * 1.3) * 0.13 + (x.nod || 0) * 0.18, lean: 0.07, puff: sin(t * 1.9) * 0.7, tail: 0.14 + sin(t * 2.6) * 0.07, look: 0.5 }) },\n    ready:  { label: 'Ready, waiting for your word', f: (pt, t, x) => ({ drop: 2.4 + sin(t * 2.2) * 0.7, lean: 0.12, hx: 5, hy: 1 + sin(t * 2.2 - 0.6) * 0.7 + (x.nod || 0) * 3, tilt: -0.04 + (x.nod || 0) * 0.14, tail: 0.24 + sin(t * 2.2 - 1.2) * 0.06, puff: 0.5, look: 0.6, spread: 0.0 }) },\n    crouch: { label: 'Winding up', pep: 1.25, f: () => ({ drop: 8, hx: 4, hy: 6, lean: 0.2, spread: 1, lift: 0.95, tail: -0.3, gaze: -0.6, puff: -0.6 }) },\n    leap:   { label: 'Taking off', pep: 1.5, f: (pt, t, x) => ({ drop: -3, hx: 3, hy: -5, lean: -0.12, spread: 1, lift: beatOf(x.flap || 0), tail: -0.25, gaze: -0.6, puff: 1, air: 1 }) },\n    fly:    { label: 'Flying', f: (pt, t, x) => ({ hx: 2, hy: 1 + cos(x.flap || 0) * 1.2, spread: 1, lift: beatOf(x.flap || 0), tail: sin((x.flap || 0) - 1.4) * 0.12, air: 1 }) },\n    flare:  { label: 'Coming in to land', pep: 1.2, f: (pt, t, x) => ({ drop: -3, lean: -0.34, hx: 1, hy: 2, spread: 1, lift: 0.55 + beatOf((x.flap || 0) * 1.4) * 0.35, tail: 0.45, gaze: 1.1, puff: 0.8 }) },\n    land:   { label: 'Landing', once: 620, next: 'settle', pep: 1.35, f: (pt) => (pt < 0.13 ? { drop: 9, lean: 0.12, hx: 2, hy: 5, spread: 1, lift: 0.8, tail: 0.5, lid: 0.5, puff: -0.8 } : { drop: 0, hy: -1, spread: pt < 0.34 ? 0.8 : 0, lift: -0.1, tail: 0.05, puff: 0.5 }) },\n    wait:   { label: 'Waiting for you to look', f: (pt, t) => ({ hy: sin(t * 1.5 - 0.7) * 0.7, puff: sin(t * 1.5) * 0.8 }) },\n    offer:  { label: 'Offering the file', f: (pt, t) => { if (pt < 0.16) return { hx: -2, hy: 1, drop: 2, tilt: 0.1, tail: 0 }; const n = fade(pt - 0.16, 1.0); return { hx: 6, hy: -3 + sin(t * 1.9) * 0.5, lean: 0.11, tilt: -0.08 + sin((pt - 0.16) * 8) * 0.2 * n, tail: 0.18 + sin(t * 4.5) * 0.1, puff: 0.6 }; } },\n    happy:  { label: 'You kept it', once: 1350, next: 'settle', f: (pt) => { if (pt < 0.14) return { drop: 7, hy: 4, spread: 0.8, lift: 0.8, smile: 1, tail: -0.2 }; const a = (pt - 0.14) * 7.4, up = Math.abs(sin(a)), e = 1 - rise(pt, 0.95, 1.3); // wind up, then three bounces\n      return { hop: up * 9 * e, drop: (1 - up) * 5 * e, hy: -2 * up, tilt: sin(a) * 0.12, spread: e > 0.2 ? 1 : 0, lift: sin(a * 2 + 0.6) * 0.9, tail: 0.2 + sin(a * 2 - 1) * 0.3, smile: 1, beak: 0.6, puff: 0.6 }; } },\n    okay:   { label: 'Turned down', once: 1250, next: 'settle', f: (pt) => (pt < 0.62 ? { drop: 2.5, hx: 2, hy: 7, tilt: 0.42, lid: 0.55, tail: -0.25, puff: -0.7, lean: 0.06 } : { drop: 1, hy: -1.5 * fade(pt - 0.62, 0.5), puff: 0.8, tail: 0.1 }) }, // a proper bow\n    shrug:  { label: 'Nothing found', once: 2300, next: 'settle', f: (pt) => { if (pt < 0.15) return { drop: 4, hy: 3, spread: 0.6, lift: -0.4 }; const e = fade(pt - 0.15, 1.3); return { drop: -1, hx: sin(pt * 8.5) * 3.6 * e, tilt: sin(pt * 8.5 - 0.5) * 0.15 * e, hy: -2, spread: pt < 1.6 ? 1 : 0, lift: 0.5, brow: 1, ask: pt < 2 ? 1 : 0, puff: 0.7, tail: -0.1 }; } },\n    read:   { label: 'Reading your folders', f: (pt, t) => { const u = (pt % 1.8) / 1.8, line = Math.floor(pt / 1.8) % 4, sweep = u < 0.82 ? -1 + 2 * rise(u, 0, 0.82) : 1 - 2 * rise(u, 0.82, 1); return belly(t, { hx: 3 + sweep * 0.8, hy: 2.5 + line * 0.7, tilt: 0.24 + line * 0.03 + sweep * 0.03, look: sweep, gaze: 1.3, book: 1, lid: 0.1 }); } },\n    lay:    { label: 'Putting a find in the nest', once: 1250, next: 'rest', f: (pt, t) => (pt < 0.7 ? belly(t, { drop: 5.5, shake: sin(pt * 34) * 1.1 * rise(pt, 0.1, 0.3), tail: 0.4, lid: 0.6, hy: 2, puff: -0.8 }) : belly(t, { hy: 0, puff: 1.2, tail: 0.25 * sin(pt * 16), lid: 0 })) },\n    drag:   { label: 'Being moved', f: (pt, t) => ({ drop: -3, hop: 5 + sin(t * 7) * 1.6, spread: 1, lift: beatOf(t * 19), hy: -4 + cos(t * 7), gaze: 1.3, beak: 0.6, tail: -0.35 + sin(t * 6) * 0.15, brow: 1 }) },\n    oops:   { label: 'Undo: going back for the last one', once: 620, f: (pt) => (pt < 0.14 ? { hx: 4, hy: 3, tilt: 0.12, lid: 1 } : { drop: -1, hx: -5, hy: -5, tilt: -0.34, lean: -0.1, spread: pt < 0.42 ? 0.7 : 0, lift: 0.4, brow: 1, beak: 1, gaze: -0.5, tail: 0.3 }) } // a blink, then the double take\n  };\n  function target(phase, pt, t, x) { return Object.assign({}, REST, (PHASES[phase] || PHASES.rest).f(pt, t, x || {})); }\n  /* Advance `rig` toward the phase's targets by dt seconds. The rig keeps each joint's velocity in rig.v. */\n  function ease(rig, phase, pt, t, dt, x) {\n    const to = target(phase, pt, t, x); if (!rig) { to.v = {}; for (const k in REST) to.v[k] = 0; return to; }\n    const pep = (PHASES[phase] || PHASES.rest).pep || 1, n = Math.max(1, Math.ceil(dt * 160)), h = dt / n;\n    for (let i = 0; i < n; i++) {\n      // follow-through: the tail and wing tips are dragged by whatever the body and wings just did\n      const pull = { tail: clamp(rig.v.drop * 0.007 - rig.v.hop * 0.006 - rig.v.lean * 0.16 - rig.v.hy * 0.002, -0.5, 0.5), bend: clamp(-rig.v.lift * 0.05, -1.1, 1.1) };\n      for (const k in REST) { const [w0, z] = SPRING[k], w = w0 * pep; rig.v[k] += (w * w * (to[k] + (pull[k] || 0) - rig[k]) - 2 * z * w * rig.v[k]) * h; rig[k] += rig.v[k] * h; }\n    }\n    return rig;\n  }\n  /* how much is still moving, so the host can draw less often once he's settled */\n  function energy(rig) { let e = 0; if (rig && rig.v) for (const k of ['drop', 'hop', 'hx', 'hy', 'tail', 'tilt', 'lift', 'shake', 'flat']) e += Math.abs(rig.v[k]) * (k === 'tail' || k === 'tilt' || k === 'lift' ? 12 : 1); return e; }\n\n  /* A bird's eye. He blinks with the third eyelid: a pale, half-clear membrane that flicks sideways from the corner by the\n     beak to the back of the eye and home again, with the pupil still showing through. The ordinary lid is for resting and\n     sleeping, and it closes the way most birds' do: the lower one rises.\n     o: { lid 0..1 lower lid, blink 0..1 membrane, px,py pupil, pr its size, dir: which side the beak is on } */\n  function eye(ctx, x, y, rx, ry, o) {\n    ctx.save(); ctx.translate(x, y);\n    ellipse(ctx, 0, 0, rx, ry, C.eye, null);\n    ctx.save(); ctx.beginPath(); ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2); ctx.clip();\n    ellipse(ctx, o.px, o.py, o.pr, o.pr * 1.13, C.pupil, null);\n    ellipse(ctx, o.px + 0.8, o.py - 1.2, 0.9, 0.9, '#fff', null);\n    if (o.blink > 0.01) { // its leading edge is curved and a little brighter\n      const e = o.dir * (rx - o.blink * rx * 2.15), far = o.dir * rx * 1.3, bow = -o.dir * rx * 0.45;\n      path(ctx, [[far, -ry * 1.2], [e, -ry * 1.2], [e + bow, 0, e, ry * 1.2], [far, ry * 1.2]], true); ctx.fillStyle = C.membrane; ctx.fill();\n      ctx.beginPath(); ctx.moveTo(e, -ry * 1.2); ctx.quadraticCurveTo(e + bow, 0, e, ry * 1.2); ctx.strokeStyle = C.membraneEdge; ctx.lineWidth = 1.1; ctx.stroke();\n    }\n    if (o.lid > 0.02) { const top = ry - Math.min(1, o.lid) * ry * 1.72; // rises, and stops just short of the top\n      path(ctx, [[-rx * 1.2, ry * 1.3], [-rx * 1.2, top + ry * 0.35], [0, top - ry * 0.35, rx * 1.2, top + ry * 0.35], [rx * 1.2, ry * 1.3]], true); ctx.fillStyle = C.lid; ctx.fill();\n      ctx.beginPath(); ctx.moveTo(-rx * 1.2, top + ry * 0.35); ctx.quadraticCurveTo(0, top - ry * 0.35, rx * 1.2, top + ry * 0.35); ctx.strokeStyle = C.line; ctx.lineWidth = o.lid > 0.6 ? 1.7 : 1.1; ctx.stroke(); }\n    ctx.restore();\n    ellipse(ctx, 0, 0, rx, ry, null, C.line, 1.7);\n    ctx.restore();\n  }\n\n  const BEAK = [[14.5, -49], [23, -50.5, 28, -48], [38, -50, 40.5, -41.5], [42, -35, 37.5, -29.5], [35.5, -34.5, 31, -37], [22, -39.5, 14.5, -39]];\n  /* p: { facing:+1|-1, rig (from ease) or pose (a phase name, for stills), pt, flap, carrying, blink:0..1, squash, lookDir:-1..1, t } */\n  function drawBird(ctx, p) {\n    const facing = p.facing || 1, squash = p.squash == null ? 1 : p.squash, t = p.t || 0;\n    const r = p.rig || target(p.pose || 'rest', p.pt == null ? 0.18 : p.pt, t, { flap: p.flap });\n    const hx = r.hx, hy = r.hy, out = r.spread > 0.35, air = r.air > 0.5, flat = clamp(r.flat, 0, 1), grow = 0.55 + 0.45 * Math.min(1, r.spread), v = r.v || {};\n    // squash and stretch, keeping his volume: down as he compresses, long as he springs\n    const sq = squash * (1 - clamp(r.drop, -3, 10) * 0.008 * (1 - flat * 0.4) + clamp((v.hop || 0) * 0.0014 - (v.drop || 0) * 0.0011, -0.13, 0.13));\n    const look = Math.max(-1, Math.min(1, (p.lookDir || 0) + r.look));\n\n    ctx.save();\n    ctx.scale(facing * (2 - sq), sq);\n    ctx.translate(r.shake, -r.hop);\n\n    if (flat > 0.55) { /* tucked under him; his toes are drawn over the belly below */ }\n    else if (air) { trailingLeg(ctx, -7, -9, true); trailingLeg(ctx, -2, -7); }\n    else { foot(ctx, -7, r.hop * 0.4, true); foot(ctx, 3, r.hop * 0.4); }\n\n    ctx.translate(0, r.drop); ctx.translate(0, -8); ctx.rotate(r.lean); { const b = 1 + r.puff * 0.016; ctx.scale(b * (1 + flat * 0.05), b * (1 - flat * 0.03)); } ctx.translate(0, 8);\n    if (out) { ctx.save(); ctx.translate(-4, -27); ctx.scale(grow, grow); wing(ctx, 0, 0, r.lift, true, r.bend); ctx.restore(); }\n    ctx.save(); ctx.translate(-16, -25); ctx.rotate(r.tail); tail(ctx); ctx.restore();\n\n    // body and head: one silhouette, so the neck stretches when the head moves\n    const body = [[17.5, -21], [17, -7, 1, -7], [-19, -7, -21, -22], [-21, -34, -8, -35], [-2.5, -35.5, -2 + hx, -43 + hy], [-1 + hx, -55 + hy, 9 + hx, -55 + hy], [19 + hx, -55 + hy, 19 + hx, -45 + hy], [18.5 + hx, -38 + hy, 15, -34], [18, -28, 17.5, -21]];\n    ctx.save(); ctx.shadowColor = 'rgba(10,20,45,0.28)'; ctx.shadowBlur = 5; ctx.shadowOffsetY = 1.5; path(ctx, body, true); ctx.fillStyle = C.blue; ctx.fill(); ctx.restore();\n    const headTurn = () => { ctx.translate(9 + hx, -45 + hy); ctx.rotate(r.tilt); ctx.translate(-9, 45); };\n    ctx.save(); path(ctx, body, true); ctx.clip();\n    ellipse(ctx, -5, -4.5, 21, 6, C.blueDark, null);        // underside\n    ellipse(ctx, 13, -16, 10.5, 12, C.blueLight, null);     // chest\n    ctx.save(); headTurn(); ellipse(ctx, 17, -45, 11.5, 11.5, C.face, null); ctx.restore(); // the dodo's bare face\n    ctx.restore();\n    path(ctx, body, true); ctx.strokeStyle = C.line; ctx.lineWidth = 2.2; ctx.lineJoin = 'round'; ctx.stroke();\n\n    if (r.book > 0.5) book(ctx, 27, -9 - r.drop, p.pt || 0);\n    ctx.save(); ctx.translate(-2, -23); if (out) ctx.scale(grow, grow); wing(ctx, 0, 0, out ? r.lift : null, false, r.bend); ctx.restore();\n    if (flat > 0.55) for (const x of [3, 11]) ellipse(ctx, x, -7.4, 4.4, 2.6, C.yellow, C.line, 1.8);\n\n    ctx.save(); headTurn();\n    // the file hangs from the beak, behind its tip, and stays upright however he holds his head\n    if (p.carrying) { const sway = air ? 0.45 + sin((p.flap || 0) * 0.5) * 0.1 : sin(t * 1.9) * 0.03; drawHeld(ctx, 33, -33.5, sway - r.tilt - r.lean, p.carrying); }\n    // beak: long, deep, with the bulb and hook at the tip\n    const o = r.beak * 4;\n    shape(ctx, [[15, -40], [24, -33.5 + o, 32, -34.5 + o], [27, -40 + o * 0.4, 16, -42]], C.yellowDark, 1.8);\n    path(ctx, BEAK, true); ctx.fillStyle = C.yellow; ctx.fill();\n    ctx.save(); path(ctx, BEAK, true); ctx.clip(); ellipse(ctx, 40, -37, 6.5, 12, C.red, null, 0, 0.15); ctx.restore();\n    path(ctx, BEAK, true); ctx.strokeStyle = C.line; ctx.lineWidth = 2.1; ctx.lineJoin = 'round'; ctx.stroke();\n    path(ctx, [[18.5, -46.4], [23, -47.2, 27, -45.6]]); ctx.strokeStyle = C.yellowLight; ctx.lineWidth = 2; ctx.lineCap = 'round'; ctx.stroke();\n    ellipse(ctx, 25.5, -42.6, 1.5, 0.9, C.mouth, null, 0, 0.3);\n    // eye\n    const ex = 10.5, ey = -47;\n    ctx.strokeStyle = C.line; ctx.lineCap = 'round';\n    if (r.smile > 0.5) { ctx.lineWidth = 2.2; ctx.beginPath(); ctx.arc(ex, ey + 1.5, 3.6, Math.PI * 1.08, Math.PI * 1.92); ctx.stroke(); }\n    else {\n      eye(ctx, ex, ey, 4.4, 4.8, { lid: r.lid, blink: p.blink || 0, px: 0.8 + look * 1.4, py: r.gaze, pr: 2.4, dir: 1 });\n      if (r.brow > 0.4) { ctx.lineWidth = 1.8; ctx.beginPath(); ctx.moveTo(ex - 5, ey - 6); ctx.lineTo(ex + 3.5, ey - 7.6); ctx.stroke(); }\n    }\n    ctx.restore();\n    ctx.restore();\n\n    const word = (ch, x, y, size, a) => { ctx.save(); ctx.globalAlpha = a; ctx.translate(facing * x, y); ctx.font = 'bold ' + size + 'px \"Segoe UI\", sans-serif'; ctx.textAlign = 'center'; ctx.lineJoin = 'round'; ctx.strokeStyle = C.line; ctx.lineWidth = size * 0.25; ctx.strokeText(ch, 0, 0); ctx.fillStyle = C.yellow; ctx.fillText(ch, 0, 0); ctx.restore(); };\n    if (r.ask > 0.4) word('?', 26, -62 - sin(t * 4), 16, Math.min(1, r.ask));\n    if (r.zzz > 0.6) for (let i = 0; i < 2; i++) { const u = (t * 0.28 + i * 0.5) % 1; word('z', 18 + u * 14 + i * 2, -52 - u * 20, 8 + u * 4, sin(Math.PI * u) * 0.85); }\n  }\n  /* the little book he reads while he goes through your folders; a page turns every line and a half */\n  function book(ctx, x, y, pt) {\n    ctx.save(); ctx.translate(x, y); ctx.rotate(0.12);\n    shape(ctx, [[-10, -2], [-5, -5, 0, -2], [5, -5, 10, -2], [10, 8], [5, 5, 0, 8], [-5, 5, -10, 8]], C.paper, 1.7);\n    ctx.strokeStyle = C.line; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(0, -2); ctx.lineTo(0, 8); ctx.stroke();\n    ctx.strokeStyle = C.paperLine; ctx.lineWidth = 1.1; ctx.beginPath(); for (const [a, b] of [[-7.5, -2.5], [2.5, 7.5]]) for (const h of [0, 2.6]) { ctx.moveTo(a, h + 0.4); ctx.lineTo(b, h + 0.4); } ctx.stroke();\n    const u = (pt % 3) / 3; if (u > 0.86) { const k = (u - 0.86) / 0.14, w = 10 * Math.cos(k * Math.PI); shape(ctx, [[0, -2], [w * 0.5, -6, w, -3], [w, 6], [w * 0.5, 3, 0, 7]], C.paperFold, 1.2); }\n    ctx.restore();\n  }\n\n  /* Flying straight at you, or straight away: the views for the flight into the screen and back out.\n     Origin = between his feet, like the side view, so the views can be swapped mid-turn.\n     p: { away:bool, flap:phase, carrying, blink, squeeze:0..1 (how edge-on he is mid-turn; 1 = full view),\n          bank: roll into the turn, brake:0..1 wings held wide to slow down, t } */\n  function drawBirdDepth(ctx, p) {\n    const f = p.flap || 0, brake = p.brake || 0, flap = beatOf(f) * (1 - brake * 0.65) + brake * 0.35, down = Math.cos(f) * (1 - brake * 0.6), bob = Math.sin(f - 0.9);\n    ctx.save(); ctx.translate(0, -26); ctx.rotate(p.bank || 0); ctx.translate(0, 26);\n    ctx.scale((p.squeeze == null ? 1 : p.squeeze) * (1 - bob * 0.025), 1 + bob * 0.03);   // he stretches on the push, gathers on the lift\n    ctx.translate(0, -bob * 2.4);                           // each beat lifts him, a moment after the wings\n    const side = (dir) => { ctx.save(); ctx.scale(dir, 1); ctx.translate(-13, -27); ctx.scale(1 + brake * 0.12, 1 + brake * 0.12); wing(ctx, 0, 0, flap * 0.95 + 0.12, false, -down * 0.75); ctx.restore(); };\n    // feet, dangling toward you or trailing away\n    const toes = (x) => { const d = () => { ctx.beginPath(); ctx.moveTo(x, -9); ctx.lineTo(x, -3); ctx.moveTo(x - 3.5, -1.8); ctx.lineTo(x, -3.4); ctx.lineTo(x + 3.5, -1.8); };\n      ctx.lineCap = 'round'; ctx.lineJoin = 'round'; d(); ctx.strokeStyle = C.line; ctx.lineWidth = 6; ctx.stroke(); d(); ctx.strokeStyle = p.away ? C.yellowDark : C.yellow; ctx.lineWidth = 3; ctx.stroke(); };\n    side(1); side(-1);\n    toes(-6); toes(6);\n    const body = [[0, -36], [16, -36, 17, -21], [16, -7, 0, -7], [-16, -7, -17, -21], [-16, -36, 0, -36]];\n    ctx.save(); ctx.shadowColor = 'rgba(10,20,45,0.28)'; ctx.shadowBlur = 5; ctx.shadowOffsetY = 1.5; path(ctx, body, true); ctx.fillStyle = C.blue; ctx.fill(); ctx.restore();\n    ctx.save(); path(ctx, body, true); ctx.clip();\n    ellipse(ctx, 0, -4.5, 18, 6, C.blueDark, null);\n    if (!p.away) ellipse(ctx, 0, -17, 10.5, 12, C.blueLight, null);\n    ctx.restore();\n    path(ctx, body, true); ctx.strokeStyle = C.line; ctx.lineWidth = 2.2; ctx.stroke();\n    // head, a beat behind the body\n    ctx.translate(-(p.bank || 0) * 5, Math.sin(f - 1.8) * 1.1);\n    ellipse(ctx, 0, -44, 11.5, 11.5, C.blue, C.line, 2.2);\n    if (p.away) { ctx.save(); ctx.translate(0, -16); ctx.rotate(Math.sin((p.flap || 0) * 0.5) * 0.07); tailFan(ctx); ctx.restore(); }\n    else {\n      ctx.save(); ctx.beginPath(); ctx.ellipse(0, -44, 10.4, 10.4, 0, 0, Math.PI * 2); ctx.clip(); ellipse(ctx, 0, -40, 9.5, 9, C.face, null); ctx.restore();\n      if (p.carrying) drawHeld(ctx, 0, -30, Math.sin((p.flap || 0) * 0.5) * 0.09, p.carrying);\n      for (const d of [-1, 1]) eye(ctx, d * 6.4, -47, 3.9, 4.4, { lid: 0, blink: p.blink || 0, px: -d * 0.8, py: 0.6, pr: 2.1, dir: -d });\n      // the beak, foreshortened: the bulb comes first\n      const bk = [[0, -46.5], [6.5, -46, 7.5, -38], [7.5, -32, 0, -27.5], [-7.5, -32, -7.5, -38], [-6.5, -46, 0, -46.5]];\n      path(ctx, bk, true); ctx.fillStyle = C.yellow; ctx.fill();\n      ctx.save(); path(ctx, bk, true); ctx.clip(); ellipse(ctx, 0, -29, 8, 6.2, C.red, null); ctx.restore();\n      path(ctx, bk, true); ctx.strokeStyle = C.line; ctx.lineWidth = 2.1; ctx.lineJoin = 'round'; ctx.stroke();\n      path(ctx, [[-3.2, -43.5], [-4.6, -41, -4.4, -38]]); ctx.strokeStyle = C.yellowLight; ctx.lineWidth = 1.9; ctx.lineCap = 'round'; ctx.stroke();\n      ellipse(ctx, -2.2, -39, 0.8, 1.1, C.mouth, null); ellipse(ctx, 2.2, -39, 0.8, 1.1, C.mouth, null);\n    }\n    ctx.restore();\n  }\n\n  /* His perch, origin = the top of the ledge at the screen edge. live = the light that says a live session is on. */\n  function drawPerch(ctx, o) {\n    ctx.save();\n    ctx.shadowColor = 'rgba(10,20,45,0.25)'; ctx.shadowBlur = 5; ctx.shadowOffsetY = 1.5;\n    rrect(ctx, -54, 0, 62, 7, 3.5, C.perch, null); ctx.restore();\n    rrect(ctx, -54, 0, 62, 7, 3.5, null, C.perchEdge, 1.8);\n    if (o && o.live) {\n      const a = 0.55 + 0.45 * Math.sin((o.t || 0) * 2.4);\n      ctx.save(); ctx.globalAlpha = 0.3 * a; ellipse(ctx, -48, 3.5, 5.5, 5.5, C.live, null); ctx.restore();\n      ellipse(ctx, -48, 3.5, 2.2, 2.2, C.live, null);\n    }\n  }\n  /* The nest under the perch: one egg for each file in it, five at most. Origin = nest rim, centre. */\n  function drawNest(ctx, colors, wobble, grow) {\n    const count = Math.min(5, colors.length), xs = [[0], [-6, 6], [-10, 0, 10], [-12.5, -4.2, 4.2, 12.5], [-13.5, -7, 0, 7, 13.5]][count - 1] || [];\n    const back = (i) => count > 3 && i % 2 === 1; // from four up, every other egg sits behind\n    const egg = (x, i) => { ctx.save(); ctx.translate(x, back(i) ? -3.6 : -1); ctx.rotate(x * 0.02 + (wobble || 0) * (i % 2 ? 1 : -1)); if (i === 0 && grow != null) { ctx.translate(0, -9 * (1 - grow)); ctx.scale(0.4 + 0.6 * grow, 0.4 + 0.6 * grow); } ellipse(ctx, 0, -4, 5.6, 7.4, colors[i], C.line, 1.7); ellipse(ctx, -1.6, -7, 1.3, 1.9, 'rgba(255,255,255,0.65)', null); ctx.restore(); };\n    xs.forEach((x, i) => { if (back(i)) egg(x, i); }); xs.forEach((x, i) => { if (!back(i)) egg(x, i); });\n    shape(ctx, [[-19, -3], [0, 2, 19, -3], [18, 10, 0, 10], [-18, 10, -19, -3]], C.straw, 1.8);\n    ctx.strokeStyle = C.strawDark; ctx.lineWidth = 1.3; ctx.lineCap = 'round';\n    ctx.beginPath(); ctx.moveTo(-14, 2); ctx.lineTo(-3, 6); ctx.moveTo(-5, 1.5); ctx.lineTo(9, 5.5); ctx.moveTo(4, 2.5); ctx.lineTo(14, 1.5); ctx.stroke();\n  }\n\n  /* a small feather left behind on take-off */\n  function drawFeather(ctx, s) {\n    ctx.save(); ctx.translate(s.x, s.y); ctx.rotate(s.rot); ctx.globalAlpha = Math.max(0, Math.min(1, s.alpha));\n    shape(ctx, [[-6, 0], [-1, -4, 6, 0], [-1, 4, -6, 0]], s.color || C.red, 1.2);\n    ctx.restore();\n  }\n  /* a four-point glint at the vanishing point */\n  function drawGlint(ctx, x, y, life) {\n    const r = 9 * Math.sin(Math.PI * Math.min(1, life)); if (r <= 0.2) return;\n    ctx.save(); ctx.translate(x, y); path(ctx, [[0, -r], [0, 0, r, 0], [0, 0, 0, r], [0, 0, -r, 0], [0, 0, 0, -r]], true);\n    ctx.fillStyle = C.yellow; ctx.fill(); ctx.strokeStyle = C.line; ctx.lineWidth = 1; ctx.stroke(); ctx.restore();\n  }\n  function drawPuff(ctx, x, y, r, alpha) { ctx.save(); ctx.globalAlpha = Math.max(0, alpha); ellipse(ctx, x, y, r, r * 0.8, 'rgba(235,240,250,0.9)', null); ctx.restore(); }\n\n  return { PHASES, target, ease, energy, drawBird, drawBirdDepth, drawPerch, drawNest, drawPaper, drawFeather, drawGlint, drawPuff, colors: C };\n});\n<\/script>\n  <script>/* The page behind \"What Dodo can do\": one switch per thing, each saying in a line what it does. */\n(function () {\n  'use strict';\n  const bridge = window.gofer, CR = window.Creature, $ = (id) => document.getElementById(id);\n  const first = /[?&]first=1/.test(location.search), switches = [...document.querySelectorAll('input[data-key]')];\n\n  // ---------- him, on top of the page; he looks up when you change something ----------\n  const cv = $('him'), x = cv.getContext('2d'), calm = window.matchMedia('(prefers-reduced-motion: reduce)');\n  let pose = 'rest', poseAt = performance.now(), rig = null, last = performance.now(), blink = 0, blinkAt = last + 1800, back = null;\n  function play(p) { const ph = CR.PHASES[p]; pose = p; poseAt = performance.now(); clearTimeout(back); if (ph.once) back = setTimeout(() => play(ph.next || 'rest'), ph.once); }\n  function frame(now) {\n    const dt = Math.min(0.1, (now - last) / 1000) || 0.016, t = now / 1000; last = now;\n    if (now > blinkAt) { const u = (now - blinkAt) / 190; blink = u < 1 ? Math.sin(Math.PI * u) : 0; if (u >= 1) blinkAt = now + 1600 + Math.random() * 4200; }\n    rig = CR.ease(rig, pose, (now - poseAt) / 1000, t, dt, { flap: 0, nod: 0, look: 0 });\n    x.setTransform(2, 0, 0, 2, 0, 0); x.clearRect(0, 0, 130, 100);\n    x.save(); x.translate(58, 86); x.scale(1.22, 1.22); x.save(); x.translate(23, 0); CR.drawPerch(x, { live: state && state.on.live, t }); x.restore();\n    CR.drawBird(x, { facing: 1, rig, pt: (now - poseAt) / 1000, flap: 0, carrying: false, blink, squash: 1, lookDir: 0, t }); x.restore();\n    if (!calm.matches || !rig || now < 1500) requestAnimationFrame(frame); // standing still if you've asked Windows for less motion\n  }\n\n  // ---------- the switches ----------\n  let state = null;\n  function show(s) {\n    state = s;\n    for (const i of switches) { i.checked = !!s.on[i.dataset.key]; }\n    const talk = switches.find((i) => i.dataset.key === 'talk'); talk.disabled = !s.can.talk; $('talkMissing').hidden = s.can.talk; $('autostartRow').hidden = !s.can.autostart;\n    if (first && s.can.autostart && $('decide').hidden) { $('decide').hidden = false; $('decide').appendChild($('autostartRow')); $('autostartText').textContent = 'Should he be on his perch when you log in? He won\\u2019t be unless you say so.'; }\n    document.querySelectorAll('.key').forEach((k) => { k.textContent = s.key; });\n    document.querySelectorAll('[data-pace]').forEach((b) => { const on = b.dataset.pace === s.pace; b.setAttribute('aria-checked', on); b.tabIndex = on ? 0 : -1; });\n    $('folders').textContent = s.folders.length ? s.folders.join(', ') : 'Nowhere yet';\n    const u = s.uninvited || { seen: 0, kept: 0 }; $('rate').hidden = !u.seen; $('rate').textContent = 'So far you’ve kept ' + u.kept + ' of the ' + u.seen + ' you looked at.';\n    $('openLog').hidden = !s.on.searchLog;\n    $('kept').textContent = s.total ? 'You’ve kept ' + s.kept + ' of his ' + s.total + ' fetches.' : 'Dodo ' + s.version;\n    if (first) $('intro').textContent = 'He lives at the right edge of your screen. Click him, or press ' + s.key + ', to send him for a file. Anything that listens or acts by itself starts off.';\n  }\n  for (const i of switches) i.addEventListener('change', () => { play(i.checked ? 'perk' : 'peer'); bridge.panelSet(i.dataset.key, i.checked); });\n  document.querySelectorAll('[data-pace]').forEach((b, n, all) => {\n    b.addEventListener('click', () => bridge.panelSet('pace', b.dataset.pace));\n    b.addEventListener('keydown', (e) => { const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]; if (!d) return; e.preventDefault(); const to = all[(n + d + all.length) % all.length]; to.focus(); bridge.panelSet('pace', to.dataset.pace); });\n  });\n  document.querySelectorAll('[data-do]').forEach((b) => b.addEventListener('click', () => bridge.panelDo(b.dataset.do)));\n  $('openLog').addEventListener('click', (e) => { e.preventDefault(); bridge.panelDo('log'); });\n  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') bridge.panelDo('close'); });\n  bridge.on('panel', show);\n  bridge.panelGet().then(show);\n  requestAnimationFrame(frame);\n  if (first) setTimeout(() => play('perk'), 700);\n})();\n<\/script>\n</body>\n</html>\n";
 /* Demo page glue: a pretend document window. Switching documents changes the context; Dodo may go on his own. */
 (function () {
   'use strict';
@@ -1418,12 +1632,13 @@ body { background: linear-gradient(160deg, var(--wall-a), var(--wall-b) 55%, var
     cur = i; const d = docs[i];
     S.title = d.title; S.context = d.context;
     $('doctitle').textContent = d.title;
-    $('docbody').innerHTML = '<h1></h1>' + d.body.map(() => '<p></p>').join('') + '<p class="dim">Give him a few seconds. If he thinks of something, he\u2019ll slip away and wait on his perch with it. Rest your pointer on him to see what it is.</p>';
+    $('docbody').innerHTML = '<h1></h1>' + d.body.map(() => '<p></p>').join('') + '<p class="dim"></p>';
+    $('docbody').querySelector('p.dim').textContent = S.on.autoMode ? 'Give him a few seconds. If he thinks of something, he\u2019ll slip away and wait on his perch with it. Rest your pointer on him to see what it is.' : 'He stays put until you call him: click him, or press Ctrl+Alt+B. Try \u201cthe market stuff\u201d, then drag what he brings into this window.';
     $('docbody').querySelector('h1').textContent = d.h;
     $('docbody').querySelectorAll('p:not(.dim)').forEach((p, k) => { p.textContent = d.body[k]; });
     clearTimeout(autoTimer);
     if (!auto) return;
-    autoTimer = setTimeout(() => { if (S.live) g.noticed(); else if (window.__gofer.state() === 'idle') g.emit('auto-trip', {}); }, S.live ? 1200 : 3500);
+    autoTimer = setTimeout(() => { if (S.live) g.noticed(); else if (S.on.autoMode && window.__gofer.state() === 'idle') g.emit('auto-trip', {}); }, S.live ? 1200 : 3500);
   }
   function openFile(d) {
     S.title = d.name; $('doctitle').textContent = d.name + ' (opened by Dodo)';
@@ -1436,6 +1651,39 @@ body { background: linear-gradient(160deg, var(--wall-a), var(--wall-b) 55%, var
   $('btnAsk').addEventListener('click', () => g.emit('listen', {}));
   document.addEventListener('keydown', (e) => { if (e.ctrlKey && e.altKey && e.key.toLowerCase() === 'b') { e.preventDefault(); g.emit('listen', {}); } });
   g.on('open-doc', openFile);
+  // Carry: in the browser the file follows your pointer; on Windows it is a real file drag into any app
+  const win = $('docwin'), held = $('held'), him = () => window.__gofer.where();
+  { const x = held.querySelector('canvas').getContext('2d'); window.Creature.drawPaper(x, 36, 12, 0.05, 2.7); }
+  g.on('carry-start', ({ ids, names }) => {
+    held.hidden = false; held.querySelector('span').textContent = names.length > 1 ? names.length + ' files' : '';
+    const over = (e) => { const r = win.getBoundingClientRect(); return e.clientX > r.left && e.clientX < r.right && e.clientY > r.top && e.clientY < r.bottom; };
+    const move = (e) => { held.style.transform = 'translate(' + (e.clientX - 10) + 'px,' + (e.clientY - 8) + 'px)'; win.classList.toggle('over', over(e)); };
+    const done = (e) => {
+      window.removeEventListener('mousemove', move, true); window.removeEventListener('mouseup', done, true); window.removeEventListener('keydown', esc, true); held.hidden = true; win.classList.remove('over');
+      const inDoc = !!e && over(e); if (inDoc) { const a = $('attach'), tip = a.querySelector('.tip'); if (tip) tip.remove(); for (const n of names) { const f = document.createElement('span'); f.className = 'file'; f.textContent = n; a.appendChild(f); } }
+      g.carryEnd(ids, inDoc);
+    };
+    const esc = (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(null); } };
+    held.style.transform = 'translate(-99px,-99px)'; window.addEventListener('mousemove', move, true); window.addEventListener('mouseup', done, true); window.addEventListener('keydown', esc, true);
+  });
+  // the window of switches is the app's own
+  const pb = $('panelBox'); let panelIn = false;
+  const openPanel = () => { if (!panelIn) { $('panelFrame').srcdoc = PANEL_PAGE; panelIn = true; } else g.panelGet().then((s) => g.emit('panel', s)); pb.showModal(); };
+  g.on('open-panel', openPanel); g.on('close-panel', () => pb.close()); $('btnPanel').addEventListener('click', openPanel);
+  pb.addEventListener('click', (e) => { if (e.target === pb) pb.close(); });
+  g.on('switched', ({ key, on }) => { if (key === 'live') $('btnLive').setAttribute('aria-pressed', on); if (key === 'autoMode') { $('btnAuto').setAttribute('aria-pressed', on); show(cur, on); } });
+  $('btnAuto').addEventListener('click', () => g.panelSet('autoMode', !S.on.autoMode));
+  $('btnSet').addEventListener('click', () => { if (window.__gofer.state() === 'idle') window.__gofer.runTrip('set', 'the market stuff', [], { subject: 'market' }); });
+  // Talk, played back: the real thing runs a speech model on your PC
+  let telling = 0;
+  $('btnTalk').addEventListener('click', async () => {
+    if (window.__gofer.state() !== 'idle') return; const me = ++telling, ask = $('ask'), ear = $('askEar'), wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    g.demo.toast('Played back for this demo. On Windows you hold Ctrl+Alt+B and he really listens, on your PC.', 4200); g.emit('listen', {}); await wait(900);
+    ask.classList.add('hearing', 'ears'); $('askMic').classList.remove('hidden'); ear.textContent = 'Listening. Let go when you\u2019ve said it.';
+    for (let i = 0; i < 26; i++) { await wait(80); if (me !== telling || window.__gofer.state() !== 'ask') { ask.classList.remove('hearing', 'ears'); return; } ask.style.setProperty('--level', (Math.abs(Math.sin(i * 1.3)) * 0.8).toFixed(2)); }
+    ask.classList.remove('hearing'); ear.textContent = 'Writing it down\u2026'; await wait(350); if (window.__gofer.state() !== 'ask') { ask.classList.remove('ears'); return; }
+    $('askInput').value = 'bring me the lantern stuff'; $('askInput').dispatchEvent(new Event('input', { bubbles: true })); ask.classList.add('ears'); ear.textContent = 'Did I hear you right? Enter or Go sends me.'; $('askInput').focus();
+  });
   g.on('tally', (t) => { $('tally').textContent = t.seen || t.unseen ? 'On his own: kept ' + t.kept + ' of ' + t.seen + ' you looked at' + (t.unseen ? ', ' + t.unseen + ' never looked at' : '') : 'On his own: nothing yet'; });
   $('btnLive').addEventListener('click', () => { const on = !S.live; g.setLive(on); $('btnLive').setAttribute('aria-pressed', on); if (on) { clearTimeout(autoTimer); setTimeout(() => g.noticed(), 1500); } });
   // every phase, on demand
@@ -1443,7 +1691,7 @@ body { background: linear-gradient(160deg, var(--wall-a), var(--wall-b) 55%, var
   const flight = document.createElement('button'); flight.type = 'button'; flight.textContent = 'The whole flight'; flight.addEventListener('click', () => { if (window.__gofer.state() === 'idle') window.__gofer.runTrip('task', 'lantern palette', []); }); box.appendChild(flight);
   for (const n of Object.keys(P)) { if (['fly', 'crouch', 'leap', 'flare', 'land', 'wait', 'offer', 'rest'].includes(n)) continue; const b = document.createElement('button'); b.type = 'button'; b.textContent = P[n].label; b.addEventListener('click', () => window.__gofer.play(n)); box.appendChild(b); }
   $('btnPhases').addEventListener('click', () => { box.hidden = !box.hidden; $('btnPhases').setAttribute('aria-expanded', !box.hidden); });
-  show(0, true);
+  show(0, false);
 })();
 
 </script>

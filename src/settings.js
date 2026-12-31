@@ -31,7 +31,7 @@ function defaults() {
   };
 }
 
-/* Anything that listens, watches or acts by itself starts off. The file holds only what was changed, so a better default in
+/* Anything that listens or acts by itself starts off. The file holds only what was changed, so a better default in
    a later version reaches everyone who never touched that switch. (Files from before 0.5 list every setting; those are
    taken as choices, so an upgrade never switches something off that you were using.) */
 class Settings {

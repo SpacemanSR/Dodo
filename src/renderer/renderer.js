@@ -383,7 +383,7 @@
   const request = () => el.askInput.value.trim();
   function openAsk() {
     const lying = onBelly();
-    mode = 'ask'; held = false; askedAt = performance.now(); stir(); setPose(lying ? 'getup' : 'listen'); c.lookDir = 0; hideStatus(); placeShelf();
+    mode = 'ask'; held = false; askedAt = performance.now(); stir(); setPose(lying ? 'getup' : 'listen'); c.lookDir = 0; hideStatus(); el.hello.classList.add('hidden'); placeShelf();
     const l = L(); el.ask.classList.remove('hidden', 'held', 'has', 'ears', 'hearing'); el.offer.classList.add('hidden'); el.askMic.classList.toggle('hidden', !can.talk);
     if (bridge.offer) bridge.offer().then((o) => { if (!o || mode !== 'ask') return; el.offerText.textContent = 'You\u2019ve kept ' + o.kept + ' of the files I brought. Want me to look for them on my own while you work? I\u2019d wait here until you look at me. I\u2019ll only ask this once.'; el.offer.classList.remove('hidden'); });
     el.ask.classList.toggle('talks', can.talk); el.ask.style.left = Math.max(8, l.standX - 64 - (can.talk ? 400 : 316)) + 'px'; el.ask.style.top = Math.max(8, l.perchY - 74) + 'px';

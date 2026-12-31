@@ -25,8 +25,28 @@ Before you start: quit Dodo, set the environment variable `GOFER_DEBUG=1`, start
 - [ ] Ctrl+Alt+B again: he leaves with that request. Repeat with Enter and with the Go button.
 - [ ] Ctrl+Alt+B, then click away without typing: the box closes and he lies back down.
 
+## Talk (needs a real microphone and a real voice; CI only has a recording)
+- [ ] Right-click › What Dodo can do › switch Talk on. Hold Ctrl+Alt+B: the microphone button turns red within half a second, and Windows' own microphone icon appears by the clock.
+- [ ] Ask for a file whose name is unusual. Let go: the words appear, the name is spelled the way your file spells it, and he waits. Tap the key: he goes.
+- [ ] Windows' microphone icon is gone as soon as you let go. A quick tap never shows it.
+- [ ] Hold the key in silence: he says he didn't catch that.
+- [ ] Try it with music or a fan going, and with a second person's voice. Note what he gets wrong.
+- [ ] Settings › Privacy & security › Microphone off: he says Windows won't let him use it, rather than sitting there.
+
+## Carry and The Set
+- [ ] Drag a file out of his beak into a new mail (Outlook or Gmail in a browser), a chat (Slack, Discord or Teams) and an upload box on a web page. It attaches each time, and the original stays where it was.
+- [ ] Drag it onto the desktop: a copy appears.
+- [ ] Drag it back onto him, and separately press Esc halfway: the card is still there and nothing was recorded.
+- [ ] Ask for "the … stuff" about something you're working on. The nest opens with the files you'd have picked, more or less. Note what's missing and what doesn't belong.
+- [ ] Drag the heading into a mail: all of them attach. Ask again, "Open all": each opens in its own app.
+
+## What Dodo can do
+- [ ] On a new PC the window opens by itself once, asks about starting with Windows at the top, and that switch is off.
+- [ ] Every switch does what its sentence says, and is still set after a restart.
+- [ ] After ten kept files he offers to go looking on his own, inside the box you opened. He never asks again.
+
 ## Going on his own
-- [ ] Work in one document for a minute with "Go looking on his own" ticked. Either he goes and brings something related, or the log says `auto: stayed put (best … < bar …)`. Both are correct; a wrong pick is fine but note it.
+- [ ] Work in one document for a minute with "Go looking on his own" switched on. Either he goes and brings something related, or the log says `auto: stayed put (best … < bar …)`. Both are correct; a wrong pick is fine but note it.
 - [ ] When he comes back he stands on his perch with the file. No card opens by itself. Nothing in the app you're using loses focus.
 - [ ] Move the pointer quickly across him: nothing opens. Rest it on him: the card opens.
 - [ ] "No thanks": he bows, says which document he won't bring it for, and offers Undo.
@@ -54,7 +74,7 @@ Before you start: quit Dodo, set the environment variable `GOFER_DEBUG=1`, start
 ## Screens, start-up, updates
 - [ ] With two monitors: right-click › "Move Dodo to the screen with the mouse" moves him.
 - [ ] Change display scaling (125% / 150%): he stays on the edge, crisp, and clickable.
-- [ ] Sign out and back in: Dodo starts by himself. Untick "Start with Windows", sign out and in: he doesn't.
+- [ ] Sign out and back in: Dodo doesn't start. Switch on "Start with Windows", sign out and in: he does.
 - [ ] Updates: install version N, publish N+1, wait a few minutes (or restart Dodo). The menu shows "Restart to update to N+1"; clicking it relaunches on N+1.
 
 ## Files
@@ -64,11 +84,11 @@ Before you start: quit Dodo, set the environment variable `GOFER_DEBUG=1`, start
 - [ ] Right-click › "He missed a file" on a file outside your folders offers to add the folder; after adding, he finds it.
 - [ ] Save a new document into Documents with a distinctive word in it. Within a few seconds he can fetch it by that word.
 - [ ] Delete it. He no longer brings it back.
-- [ ] Right-click › menu shows meaning search progress reaching 100% on a normal Documents folder within an hour or so.
+- [ ] Right-click › More shows meaning search progress reaching 100% on a normal Documents folder within an hour or so.
 
 ## His notes
 - [ ] With `GOFER_DEBUG` unset, work for a few minutes, then search `gofer.log`, `searches.log` and `proposals.jsonl` for something you typed. It isn't there.
-- [ ] Right-click › "Erase what he's noted about me…" › Erase: the menu goes back to "No fetches yet" and the logs start over.
+- [ ] What Dodo can do › Erase… › Erase: the menu goes back to "No fetches yet" and the logs start over.
 
 ## Uninstall
 - [ ] Settings › Apps › Dodo › Uninstall removes the program, the shortcuts and the start-up entry. `%APPDATA%\Dodo` remains (by design, per the privacy policy).
