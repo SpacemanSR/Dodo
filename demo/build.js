@@ -5,8 +5,11 @@ const r = (p) => fs.readFileSync(path.join(__dirname, '..', p), 'utf8');
 let html = r('demo/template.html');
 const page = r('src/renderer/index.html'), overlay = page.slice(page.indexOf('<div id="hello"'), page.indexOf('<script src='));
 const safe = (js) => js.replace(/<\/script/gi, '<\\/script');
+// the panel talks to the page around it by message, so it works however the demo is embedded
+const BRIDGE = `(() => { const fns = [], wait = []; window.addEventListener('message', (e) => { if (e.source !== parent || !e.data || !e.data.panel) return; wait.splice(0).forEach((f) => f(e.data.panel)); fns.forEach((f) => f(e.data.panel)); });
+  const say = (m) => parent.postMessage({ dodo: m }, '*'); window.gofer = { panelGet: () => new Promise((f) => { wait.push(f); say({ get: 1 }); }), panelSet: (key, on) => say({ key, on }), panelDo: (what) => say({ what }), on: (ch, fn) => fns.push(fn) }; })();`;
 const panel = r('src/renderer/panel.html').replace(/<meta http-equiv[^>]*>/, '').replace(/<link rel="stylesheet"[^>]*>/, () => '<style>' + r('src/renderer/panel.css') + '</style>')
-  .replace('<script src="creature.js"></script>', () => '<script>window.gofer = window.parent.gofer;</' + 'script><script>' + r('src/renderer/creature.js') + '</' + 'script>').replace('<script src="panel.js"></script>', () => '<script>' + r('src/renderer/panel.js') + '</' + 'script>');
+  .replace('<script src="creature.js"></script>', () => '<script>' + BRIDGE + '</' + 'script><script>' + r('src/renderer/creature.js') + '</' + 'script>').replace('<script src="panel.js"></script>', () => '<script>' + r('src/renderer/panel.js') + '</' + 'script>');
 const parts = { CSS: r('src/renderer/style.css'), OVERLAY: overlay.trim(), LIBS: [r('src/tokenize.js'), r('src/search.js'), r('src/setwords.js'), r('src/renderer/creature.js')].join('\n'),
   MOCK: r('demo/mock.js'), RENDERER: r('src/renderer/renderer.js'), DEMO: 'const PANEL_PAGE = ' + safe(JSON.stringify(panel)) + ';\n' + r('demo/demo.js') };
 for (const k in parts) html = html.replace('{{' + k + '}}', () => parts[k]);

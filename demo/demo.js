@@ -50,6 +50,8 @@
   // the window of switches is the app's own
   const pb = $('panelBox'); let panelIn = false;
   const openPanel = () => { if (!panelIn) { $('panelFrame').srcdoc = PANEL_PAGE; panelIn = true; } else g.panelGet().then((s) => g.emit('panel', s)); pb.showModal(); };
+  const tell = (s) => { if (panelIn) $('panelFrame').contentWindow.postMessage({ panel: s }, '*'); }; g.on('panel', tell);
+  window.addEventListener('message', (e) => { const m = e.source === $('panelFrame').contentWindow && e.data && e.data.dodo; if (!m) return; if (m.get) g.panelGet().then(tell); else if (m.key) g.panelSet(m.key, m.on); else g.panelDo(m.what); });
   g.on('open-panel', openPanel); g.on('close-panel', () => pb.close()); $('btnPanel').addEventListener('click', openPanel);
   pb.addEventListener('click', (e) => { if (e.target === pb) pb.close(); });
   g.on('switched', ({ key, on }) => { if (key === 'live') $('btnLive').setAttribute('aria-pressed', on); if (key === 'autoMode') { $('btnAuto').setAttribute('aria-pressed', on); show(cur, on); } });
