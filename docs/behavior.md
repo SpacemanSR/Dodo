@@ -26,6 +26,7 @@ He may go looking on his own. He may not show you anything on his own.
 - **You never look:** after 10 minutes he puts it away. That is recorded as *unseen*. It isn't a no, and he learns nothing from it.
 - **In a live session,** lesser finds go into the nest under his perch. Each egg is one find. You see a count; the names open when you look.
 - **While he waits he only breathes.** With nothing to do he lies on his belly; a small fidget about once a minute, and after five quiet minutes he dozes.
+- **Asleep, the same rule holds.** Pass the pointer over him and he opens one eye and goes back to sleep. Rest it on him and he wakes: a look, a stretch, a yawn, a shake. Call him and he's on his feet at once; the box opens without waiting for him.
 
 ## Rule 2: a no changes what he brings next
 
@@ -110,6 +111,8 @@ Drawn and animated in `src/renderer/creature.js` (`PHASES`). Each phase sets tar
 | Phase | When |
 |---|---|
 | Resting on his belly, looking around, preening, ruffling, dozing | Nothing to do |
+| Waking up | You rested the pointer on him while he slept |
+| Woken by your call | You called him, or sent him, while he slept |
 | Getting up, listening | You called him; he nods as you type |
 | Ready | He has your request and is waiting for your word |
 | Winding up, taking off, flying into the screen | He's been sent, or had an idea |

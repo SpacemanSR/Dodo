@@ -641,6 +641,13 @@ async function smokeTest() {
   log.debug('[smoke] listen key: held the request', holding, 'left when told', off, 'brought', await nameOf());
   await js("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))"); await until('idle', 30); await sleep(2600); await shot('21-back-on-his-belly');
   log.debug('[smoke] at rest he lies down', await js("window.__gofer.pose()"));
+  // ---- asleep: passing over him, resting on him, calling him ----
+  const pose = () => js('window.__gofer.pose()'), sleepNow = async () => { point(300, 500); await js("window.__gofer.play('doze')"); await sleep(2600); };
+  await sleepNow(); await shot('22-asleep'); { const [x, y] = him(); point(x, y); await sleep(250); } const eye = await pose(); point(300, 500); await sleep(1300); const back = await pose();
+  await sleepNow(); { const [x, y] = him(); point(x, y); await sleep(60); point(x + 1, y); } await sleep(2050); const stretching = await pose(); await shot('23-stretch-and-yawn'); await sleep(2100); const up = await pose(); point(300, 500);
+  await sleepNow(); send('listen', {}); await sleep(200); const called = await pose(), box = await js("!document.getElementById('ask').classList.contains('hidden')"); await shot('24-woken-by-a-call'); await sleep(1100); const after = await pose();
+  log.debug('[smoke] asleep: passed over', eye, back, '| rested on', stretching, up, '| called', called, after, 'box at once', box);
+  await js("document.getElementById('askInput').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))"); await sleep(1500);
   // ---- the nest ----
   skip.length = 0; setLive(true);
   for (let i = 0; i < 3; i++) { const r = await uninvited(); if (r) toNest(r.proposal); } pushShelf(); await sleep(900); await shot('14-nest');

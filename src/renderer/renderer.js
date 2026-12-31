@@ -113,13 +113,21 @@
     if (['peer', 'perk', 'getup', 'land', 'offer', 'okay', 'shrug', 'listen'].includes(name)) setTimeout(() => blink(), 60); // a turn of the head brings a blink with it
     if (ph.once && ph.next) poseTimer = setTimeout(() => { if (c.pose === name) setPose(ph.next); }, ph.once);
   }
-  const onBelly = () => ['rest', 'doze', 'peer', 'preen', 'ruffle', 'lay', 'perk', 'read'].includes(c.pose);
+  const onBelly = () => ['rest', 'doze', 'wake', 'peer', 'preen', 'ruffle', 'lay', 'perk', 'read'].includes(c.pose);
   const lieDown = () => setPose(onBelly() ? 'rest' : 'settle');
   /* What he does when there's nothing to do: mostly nothing. A small fidget every minute or so, never while you're
      being offered anything, and after five quiet minutes he dozes off. A live session keeps him awake. */
   let lastStir = performance.now();
   const FIDGETS = ['peer', 'preen', 'ruffle', 'peer'], DOZE_MS = 5 * 60000;
-  function stir() { lastStir = performance.now(); if (c.pose === 'doze') setPose('perk'); }
+  function stir() { lastStir = performance.now(); if (c.pose === 'doze') setPose('wake'); }
+  /* The pointer on him while he sleeps. Passing over gets one opened eye, and he's off again; resting there wakes him properly. */
+  const NOT_YET = 940;
+  function nudge() {
+    const asleep = c.pose === 'doze'; stir(); if (!asleep) return;
+    const at = c.poseAt; setTimeout(() => { if (c.pose !== 'wake' || c.poseAt !== at) return; if (!hover) setPose('doze'); else setTimeout(() => { if (c.pose === 'wake' && c.poseAt === at) blinks(2); }, 2250); }, NOT_YET);
+  }
+  /* still asleep, or only just opening an eye: a click always arrives with the pointer, so he has usually begun to wake */
+  const asleep = () => c.pose === 'doze' || (c.pose === 'wake' && performance.now() - c.poseAt < 1300);
   (async function fidgetLoop() {
     for (;;) {
       await wait(40000 + Math.random() * 50000);
@@ -161,7 +169,8 @@
       : o.recall ? bridge.recall(o.recall.id).then((p) => (p && !p.gone ? { found: true, proposal: p } : { found: false, gone: true }))
       : bridge.fetch({ mode: tripMode, task: task || null, exclude: trip.excludes, invited })).catch((e) => ({ found: false, error: String(e) }));
 
-    c.lookDir = 0; c.facing = -1; stir();
+    const sleeping = asleep(); c.lookDir = 0; c.facing = -1; stir();
+    if (sleeping && !o.recall) { setPose(invited ? 'roused' : 'perk'); await wait(620); } // awake first; the search is already running
     if (o.recall) { setPose('oops'); await wait(CR.PHASES.oops.once); } // a double take, then straight back out
     setPose('crouch'); await wait(P.crouch); c.carrying = false; setPose('leap');
     if (invited) shed(2);
@@ -382,8 +391,8 @@
   let held = false, askedAt = 0;
   const request = () => el.askInput.value.trim();
   function openAsk() {
-    const lying = onBelly();
-    mode = 'ask'; held = false; askedAt = performance.now(); stir(); setPose(lying ? 'getup' : 'listen'); c.lookDir = 0; hideStatus(); el.hello.classList.add('hidden'); placeShelf();
+    const sleeping = asleep(), standing = !onBelly() || (c.pose === 'wake' && c.rig && c.rig.flat < 0.5);
+    mode = 'ask'; held = false; askedAt = performance.now(); stir(); setPose(sleeping ? 'roused' : standing ? 'listen' : 'getup'); if (sleeping) shed(1); c.lookDir = 0; hideStatus(); el.hello.classList.add('hidden'); placeShelf();
     const l = L(); el.ask.classList.remove('hidden', 'held', 'has', 'ears', 'hearing'); el.offer.classList.add('hidden'); el.askMic.classList.toggle('hidden', !can.talk);
     if (bridge.offer) bridge.offer().then((o) => { if (!o || mode !== 'ask') return; el.offerText.textContent = 'You\u2019ve kept ' + o.kept + ' of the files I brought. Want me to look for them on my own while you work? I\u2019d wait here until you look at me. I\u2019ll only ask this once.'; el.offer.classList.remove('hidden'); });
     el.ask.classList.toggle('talks', can.talk); el.ask.style.left = Math.max(8, l.standX - 64 - (can.talk ? 400 : 316)) + 'px'; el.ask.style.top = Math.max(8, l.perchY - 74) + 'px';
@@ -465,7 +474,7 @@
 
   el.askInput.addEventListener('input', () => { if (!mic) ear(''); // he nods along as you type, and once there's something to do he's ready to go
     
-    c.nod = 1; const has = !!request(); el.ask.classList.toggle('has', has); if (c.pose !== 'getup' || has) setPose(has ? 'ready' : 'listen');
+    c.nod = 1; const has = !!request(); el.ask.classList.toggle('has', has); if (!['getup', 'roused'].includes(c.pose) || has) setPose(has ? 'ready' : 'listen');
   });
   el.askInput.addEventListener('focus', () => { if (held) { held = false; el.ask.classList.remove('held'); } });
   el.askInput.addEventListener('blur', () => { // you've gone back to your work: hold the request, or give up if there wasn't one
@@ -517,7 +526,7 @@
   }
   window.addEventListener('mousemove', (e) => {
     mouse.x = e.clientX; mouse.y = e.clientY;
-    const h = overCreature(e.clientX, e.clientY); if (h && (!hover || !hoverSince)) hoverSince = performance.now(); if (h && !hover) stir(); hover = h;
+    const h = overCreature(e.clientX, e.clientY); if (h && (!hover || !hoverSince)) hoverSince = performance.now(); const came = h && !hover; hover = h; if (came) nudge();
     peekNest();
     if (dragging && e.buttons === 0 && e.isTrusted) letGo();
     if (dragging && !dragging.fixed) { if (!dragging.moved && Math.abs(e.clientY - dragging.y0) > 4) dragging.moved = true;
@@ -689,5 +698,5 @@
   })();
 
   // expose a little for the demo page
-  window.__gofer = { runTrip, undo, lift: () => lift(held1(), el.cardHead), ask: () => (mode === 'ask' ? { text: el.askInput.value, ear: el.askEar.textContent, mic: !!mic } : null), state: () => mode, play: (n) => { if (mode !== 'idle' || !CR.PHASES[n]) return; stir(); setPose(n); if (!CR.PHASES[n].once || n === 'getup' || n === 'oops') { clearTimeout(poseTimer); poseTimer = setTimeout(() => { if (mode === 'idle' && c.pose === n) lieDown(); }, CR.PHASES[n].once || 6000); } }, pose: () => c.pose, where: () => [c.x, c.y, c.scale, c.view, c.visible, c.pose], setHoldMs: (ms) => { holdMs = ms; } };
+  window.__gofer = { runTrip, undo, lift: () => lift(held1(), el.cardHead), ask: () => (mode === 'ask' ? { text: el.askInput.value, ear: el.askEar.textContent, mic: !!mic } : null), state: () => mode, play: (n) => { if (mode !== 'idle' || !CR.PHASES[n]) return; stir(); setPose(n); if (!CR.PHASES[n].once || n === 'getup' || n === 'oops') { clearTimeout(poseTimer); poseTimer = setTimeout(() => { if (mode === 'idle' && c.pose === n) lieDown(); }, CR.PHASES[n].once || 6000); } if (n === 'doze') clearTimeout(poseTimer); /* he sleeps until something wakes him */ }, pose: () => c.pose, where: () => [c.x, c.y, c.scale, c.view, c.visible, c.pose], setHoldMs: (ms) => { holdMs = ms; } };
 })();

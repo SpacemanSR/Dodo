@@ -72,7 +72,15 @@
   // every phase, on demand
   const box = $('phases'), P = window.Creature.PHASES;
   const flight = document.createElement('button'); flight.type = 'button'; flight.textContent = 'The whole flight'; flight.addEventListener('click', () => { if (window.__gofer.state() === 'idle') window.__gofer.runTrip('task', 'lantern palette', []); }); box.appendChild(flight);
-  for (const n of Object.keys(P)) { if (['fly', 'crouch', 'leap', 'flare', 'land', 'wait', 'offer', 'rest'].includes(n)) continue; const b = document.createElement('button'); b.type = 'button'; b.textContent = P[n].label; b.addEventListener('click', () => window.__gofer.play(n)); box.appendChild(b); }
+  for (const n of Object.keys(P)) { if (['fly', 'crouch', 'leap', 'flare', 'land', 'wait', 'offer', 'rest'].includes(n)) continue; const b = document.createElement('button'); b.type = 'button'; b.textContent = P[n].label; b.addEventListener('click', () => (n === 'doze' ? nap() : n === 'wake' || n === 'roused' ? nap(n) : window.__gofer.play(n))); box.appendChild(b); }
+  // both ways of waking start from asleep
+  let naps = 0;
+  async function nap(then) {
+    const G = window.__gofer, me = ++naps; if (G.state() !== 'idle') return; G.play('doze');
+    if (!then) { g.demo.toast('Pass your pointer over him, rest it on him, or call him. Each wakes him differently.', 5200); return; }
+    await new Promise((r) => setTimeout(r, 2400)); if (me !== naps || G.state() !== 'idle' || G.pose() !== 'doze') return; if (then === 'wake') G.play('wake'); else g.emit('listen', {});
+  }
+  $('btnSleep').addEventListener('click', () => nap());
   $('btnPhases').addEventListener('click', () => { box.hidden = !box.hidden; $('btnPhases').setAttribute('aria-expanded', !box.hidden); });
   show(0, false);
 })();

@@ -62,6 +62,7 @@ child.on('exit', (code) => {
     ['undo brings the last file back, unmarked, with his learning restored', saw(/undo: brought back true was marked true mark gone true learning restored true/)],
     ['listen key: he holds a request until told to go', saw(/listen key: held the request true left when told true brought market_budget\.xlsx/)],
     ['back at rest he lies on his belly', saw(/at rest he lies down (rest|peer|preen|ruffle)/)],
+    ['asleep: a passing pointer gets one opened eye, resting on him wakes him, a call has him up at once', saw(/asleep: passed over wake doze \| rested on wake (rest|peer|preen|ruffle) \| called roused listen box at once true/)],
     ['the count keeps "never looked at" apart from "no"', (() => { const m = log.match(/"uninvited":\{"seen":(\d+),"kept":(\d+),"unseen":(\d+)/); return !!m && +m[1] === 1 && +m[2] === 0 && +m[3] >= 1; })()],
     ['quiet by default: Talk, his own trips, live sessions, the log and auto-start are off', (() => { const m = log.match(/panel: starts as (\{.*?\})/); if (!m) return false; const s = JSON.parse(m[1]); return s.carry && s.sets && s.semantic && !s.talk && !s.autoMode && !s.live && !s.searchLog && !s.autostart; })()],
     ['the panel: clicking a switch changes it and saves it', saw(/after two clicks \{.*"talk":true.*"searchLog":true.*\} saved \[true,true\]/)],

@@ -13,7 +13,7 @@
     blue: '#2E72E8', blueDark: '#1D52B4', blueLight: '#8DB8FF',
     red: '#E8412F', redDark: '#B62B1D',
     yellow: '#FDC41F', yellowDark: '#DE9C06', yellowLight: '#FFE38A',
-    white: '#FFFFFF', face: '#FFF4DF', eye: '#FFFFFF', membrane: 'rgba(196,214,240,0.86)', membraneEdge: '#F4F8FF', lid: '#F1DDB8', pupil: '#17233F', mouth: '#8A5A00',
+    white: '#FFFFFF', face: '#FFF4DF', eye: '#FFFFFF', membrane: 'rgba(196,214,240,0.86)', membraneEdge: '#F4F8FF', lid: '#F1DDB8', pupil: '#17233F', mouth: '#8A5A00', gape: '#7A1F14', tongue: '#F08A78',
     paper: '#FFFFFF', paperLine: '#AEB8CB', paperEdge: '#5E6B86', paperFold: '#E3E9F4',
     perch: '#F7F9FD', perchEdge: '#17233F', straw: '#E9C77B', strawDark: '#A97F33',
     live: '#2FBF71', shadow: 'rgba(10,20,45,0.20)'
@@ -125,6 +125,18 @@
   const PHASES = {
     rest:   { label: 'Resting on his belly', f: (pt, t, x) => belly(t, { tilt: (x.look || 0) * 0.07 }) },
     doze:   { label: 'Dozing', pep: 0.4, f: (pt, t) => belly(t * 0.65, { hx: -3, hy: 10 + sin(t * 1.05 - 0.7) * 1.4, tilt: 0.36, lid: 1, tail: -0.2, zzz: 1 }) },
+    /* Left to himself he comes round slowly: one look, not yet; then the breath in, the big stretch with a yawn at the top of it,
+       everything let go at once, a shake to put his feathers straight, and he's back. */
+    wake:   { label: 'Waking up', once: 3900, next: 'rest', f: (pt, t) => {
+      if (pt < 0.95) { const peek = rise(pt, 0.1, 0.35) * (1 - rise(pt, 0.55, 0.85)); return belly(t * 0.65, { hx: -3 + peek, hy: 10 - 2.6 * peek, tilt: 0.36 - 0.1 * peek, lid: 1 - 0.5 * peek, tail: -0.2, look: peek > 0.4 ? 0.8 : 0 }); }  // one look… not yet
+      if (pt < 1.3) return belly(t, { drop: 8.5, hx: 0.5, hy: 6.5, tilt: 0.2, lid: 0.62, tail: -0.32, puff: 0.6, spread: 0.45, lift: -0.55, beak: 0.25 });                 // gathers himself
+      if (pt < 2.45) { const up = rise(pt, 1.3, 1.8), q = sin(pt * 62) * 0.55 * rise(pt, 1.85, 2.2);                                                                      // the stretch, trembling at the top
+        return { flat: 0, drop: 5 - 8.5 * up, hx: -1.5 * up, hy: 3 - 9 * up, tilt: -0.5 * up, lean: -0.13 * up, puff: 1 + 1.1 * up, spread: 1, lift: -0.4 + 1.5 * up + q * 0.1, tail: 0.55 * up, beak: 3 * rise(pt, 1.42, 1.9), smile: pt > 1.42 ? 1 : 0, lid: 0.62, shake: q }; }
+      if (pt < 2.85) return belly(t, { drop: 9, hx: 2.5, hy: 6.5, tilt: 0.24, lid: 0.6, puff: -0.9, tail: -0.25, spread: pt < 2.6 ? 0.6 : 0, lift: -0.45, beak: pt < 2.6 ? 0.5 : 0 });   // and lets go
+      const e = fade(pt - 2.85, 0.75), on = e > 0.12; return belly(t, { hy: 1.5 + 2 * rise(pt, 3.5, 3.9), puff: 1.7 * e, shake: sin(pt * 40) * 1.8 * e, spread: on && pt < 3.4 ? 0.55 : 0, lift: -0.35 + sin(pt * 36) * 0.25, tail: 0.1 + sin(pt * 30) * 0.3 * e, lid: 0.45 * e }); } },
+    /* Called while asleep, he's up before he's awake: everything stands on end, a shake of the head, and he's listening. */
+    roused: { label: 'Woken by your call', once: 900, next: 'listen', pep: 1.2, f: (pt) => { if (pt < 0.3) return { drop: -1, hop: pt < 0.16 ? 5 : 0, hx: -1, hy: -8, tilt: -0.16, puff: 2.3, spread: 0.9, lift: 0.55, tail: 0.6, brow: 1, beak: 0.9, gaze: -0.2 };
+      const e = fade(pt - 0.3, 0.55), a = (pt - 0.3) * 27; return { drop: 3 * e, hx: 2 + sin(a) * 3.4 * e, hy: 1, tilt: sin(a - 0.6) * 0.17 * e, puff: 0.6 + e, tail: 0.15 + sin(a) * 0.12 * e, lid: 0.6 * e, shake: sin(pt * 46) * 0.9 * e }; } },
     settle: { label: 'Settling down', once: 1150, next: 'rest', f: (pt, t) => { const down = rise(pt, 0.12, 0.6), w = sin(pt * 15) * fade(Math.max(0, pt - 0.35), 0.75); // a look down, a slow sink, then the shuffle of a hen on a nest
       return { flat: down > 0.6 ? 1 : 0, drop: 7 * down, hx: 1 + down, hy: 5 * sin(PI * clamp(pt / 0.7, 0, 1)) + 3.5 * down, tilt: 0.22 * sin(PI * clamp(pt / 0.7, 0, 1)), shake: pt > 0.35 ? w * 1.7 : 0, tail: 0.12 + w * 0.25, lid: 0.3 * down, spread: pt > 0.3 && pt < 0.75 ? 0.5 : 0, lift: -0.3 + w * 0.15 }; } },
     getup:  { label: 'Getting up', once: 720, next: 'listen', f: (pt) => (pt < 0.2 ? { flat: 1, drop: 9, hx: 2, hy: 6, lid: 0.3, tail: -0.25, tilt: 0.12, spread: 0.45, lift: 0.5 } // winds up…
@@ -231,7 +243,12 @@
     if (p.carrying) { const sway = air ? 0.45 + sin((p.flap || 0) * 0.5) * 0.1 : sin(t * 1.9) * 0.03; drawHeld(ctx, 33, -33.5, sway - r.tilt - r.lean, p.carrying); }
     // beak: long, deep, with the bulb and hook at the tip
     const o = r.beak * 4;
+    const yawn = clamp(r.beak - 1, 0, 2); // past an ordinary call the jaw swings from its hinge, and a yawn is the only time you see in
+    ctx.save(); ctx.translate(15.5, -41); ctx.rotate(yawn * 0.21); ctx.translate(-15.5, 41);
+    if (yawn > 0.1) { const up = (x0, y0) => { const a = -yawn * 0.21, dx = x0 - 15.5, dy = y0 + 41; return [15.5 + dx * cos(a) - dy * sin(a), -41 + dx * sin(a) + dy * cos(a)]; }; // the roof of his mouth stays with the upper beak
+      path(ctx, [[15.5, -41], up(24, -41), up(35, -37), [30, -35.5 + o], [23, -34 + o, 15.5, -39]], true); ctx.fillStyle = C.gape; ctx.fill(); ctx.save(); ctx.clip(); ellipse(ctx, 25, -39.6 + o * 0.45, 6.2, 2.6, C.tongue, null, 0, Math.atan2(7.5 + o, 16)); ctx.restore(); }
     shape(ctx, [[15, -40], [24, -33.5 + o, 32, -34.5 + o], [27, -40 + o * 0.4, 16, -42]], C.yellowDark, 1.8);
+    ctx.restore();
     path(ctx, BEAK, true); ctx.fillStyle = C.yellow; ctx.fill();
     ctx.save(); path(ctx, BEAK, true); ctx.clip(); ellipse(ctx, 40, -37, 6.5, 12, C.red, null, 0, 0.15); ctx.restore();
     path(ctx, BEAK, true); ctx.strokeStyle = C.line; ctx.lineWidth = 2.1; ctx.lineJoin = 'round'; ctx.stroke();
