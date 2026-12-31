@@ -29,6 +29,7 @@ on:
 
 permissions:
   contents: write
+  issues: write   # only to make the "beta" label the feedback form uses
 
 concurrency:
   group: release-${{ github.ref }}
@@ -154,6 +155,7 @@ jobs:
           [ ${#files[@]} -ge 4 ] || { echo "::error::expected an installer, its blockmap, a zip and an update file"; exit 1; }
           pre=(); case "$v" in *-*) pre=(--prerelease);; esac
           gh release create "v$v" "${files[@]}" --target "$GITHUB_SHA" --title "Dodo $v" --notes-file .github/release-notes.md "${pre[@]}"
+          gh label create beta --description 'From a beta tester' --color FDC41F 2>/dev/null || true
 
       - name: Upload build
         if: always()
