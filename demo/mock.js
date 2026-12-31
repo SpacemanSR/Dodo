@@ -29,7 +29,7 @@
 
   const listeners = {};
   const state = { title: '', context: '', tally: { seen: 0, kept: 0, unseen: 0, total: 0 }, proposals: new Map(), verdicts: new Map(), shelf: [], set: null, coming: null, shown: new Set(), live: false, lastFetch: 0, offered: false,
-    on: { carry: true, sets: true, talk: false, semantic: true, autoMode: false, live: false, searchLog: false, autostart: false }, pace: 'moderate' };
+    on: { carry: true, sets: true, hum: true, talk: false, semantic: true, autoMode: false, live: false, searchLog: false, autostart: false }, pace: 'moderate' };
   const delay = (ms) => new Promise((r) => setTimeout(r, ms));
   const toast = (msg, ms) => { const t = document.getElementById('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), ms || 2600); };
 
@@ -38,7 +38,7 @@
   const eggOf = (p) => ({ id: p.id, name: p.name, ext: p.ext, reason: p.reason, path: p.path });
   function pushShelf() { window.gofer.emit('shelf', { set: state.set ? { id: state.set.id, title: state.set.title, items: state.set.items.map(eggOf) } : null, live: state.shelf.map(eggOf) }); }
   function lift(ids) { const all = state.shelf.concat(state.set ? state.set.items : []).filter((p) => ids.includes(p.id)), keep = (p) => !ids.includes(p.id); state.shelf = state.shelf.filter(keep); if (state.set) { state.set.items = state.set.items.filter(keep); if (!state.set.items.length) state.set = null; } return all; }
-  const sheetName = () => ({ carry: !!state.on.carry, sets: !!state.on.sets, talk: false, pace: state.pace, key: 'Ctrl+Alt+B' });
+  const sheetName = () => ({ carry: !!state.on.carry, sets: !!state.on.sets, hum: !!state.on.hum, talk: false, pace: state.pace, key: 'Ctrl+Alt+B' });
   // files you'd usually have open together, which the real app learns from your history
   const TOGETHER = [/lantern|shanty|tidal/i, /market|harvest|sponsor|podcast/i];
   function toNest(p) { state.shelf.unshift(p); state.shelf.splice(3).forEach((x) => state.verdicts.set(x.id, 'unseen')); pushShelf(); tally(); }

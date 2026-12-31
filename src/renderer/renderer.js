@@ -15,13 +15,13 @@
     cardPreview: $('cardPreview'), cardImg: $('cardImg'), cardPreviewNote: $('cardPreviewNote'), cardRetry: $('cardRetry'), cardNo: $('cardNo'), cardUndo: $('cardUndo'), shelf: $('shelf'),
     grip: $('grip'), cardHead: $('cardHead'), cardHow: $('cardHow'), askMic: $('askMic'), askEar: $('askEar'), offer: $('offer'), offerText: $('offerText'), offerYes: $('offerYes'), offerNo: $('offerNo') };
   let liveOn = false, shelfItems = [], nestSet = null;
-  const can = { carry: false, sets: false, talk: false }; let keyName = 'Ctrl+Alt+B'; // the tools you've switched on (settings)
+  const can = { carry: false, sets: false, talk: false, hum: false }; let keyName = 'Ctrl+Alt+B'; // the tools you've switched on (settings)
 
   // ---------- state ----------
   const c = { x: 0, y: 0, facing: -1, pose: 'rest', poseAt: performance.now(), rig: null, nod: 0, flap: 0, carrying: false, blink: 0,
     squash: 1, lookDir: 0, visible: true,
     view: 'side', scale: 1, squeeze: 1, bank: 0, brake: 0 };   // view: side | away | toward; scale is how near he is; squeeze is how edge-on, mid-turn
-  const puffs = [], feathers = [], glints = [];
+  const puffs = [], feathers = [], glints = [], notes = [];
   let mode = 'idle';           // idle | ask | trip | waiting | present | happy
   let indexReady = false, docCount = 0, indexNote = '';
   let presentTimeoutSec = 14, eyelineFrac = 0.22, firstRun = false;
@@ -113,7 +113,7 @@
     if (['peer', 'perk', 'getup', 'land', 'offer', 'okay', 'shrug', 'listen'].includes(name)) setTimeout(() => blink(), 60); // a turn of the head brings a blink with it
     if (ph.once && ph.next) poseTimer = setTimeout(() => { if (c.pose === name) setPose(ph.next); }, ph.once);
   }
-  const onBelly = () => ['rest', 'doze', 'wake', 'peer', 'preen', 'ruffle', 'lay', 'perk', 'read'].includes(c.pose);
+  const onBelly = () => ['rest', 'doze', 'wake', 'bliss', 'sigh', 'peer', 'preen', 'ruffle', 'lay', 'perk', 'read'].includes(c.pose);
   const lieDown = () => setPose(onBelly() ? 'rest' : 'settle');
   /* What he does when there's nothing to do: mostly nothing. A small fidget every minute or so, never while you're
      being offered anything, and after five quiet minutes he dozes off. A live session keeps him awake. */
@@ -141,7 +141,7 @@
   /* Like a bird: a quick sideways flick of the third eyelid, at uneven intervals, quite often twice in a row, and nearly
      always when the head moves (birds hide the smear of a turn behind a blink). */
   let blinking = false;
-  async function blink() { if (blinking || c.pose === 'doze' || c.pose === 'happy') return; blinking = true; await tween(c, { blink: 1 }, 70, ease.out); await wait(25); await tween(c, { blink: 0 }, 95, ease.inOut); blinking = false; }
+  async function blink() { if (blinking || c.pose === 'doze' || c.pose === 'happy' || c.pose === 'bliss') return; blinking = true; await tween(c, { blink: 1 }, 70, ease.out); await wait(25); await tween(c, { blink: 0 }, 95, ease.inOut); blinking = false; }
   async function blinks(n) { for (let i = 0; i < n; i++) { if (i) await wait(80 + Math.random() * 70); await blink(); } }
   (async function blinkLoop() { for (;;) { await wait(1400 + Math.pow(Math.random(), 1.6) * 6200); if (c.visible) await blinks(Math.random() < 0.35 ? 2 : 1); } })();
 
@@ -503,7 +503,7 @@
 
   // ---------- pointer / click-through ----------
   function bodyCenter() { return { x: c.x - 4, y: c.y - 28 }; }
-  function overCreature(x, y) { if (!c.visible || mode === 'trip') return false; // in flight he never catches a click meant for your work
+  function overCreature(x, y) { if (!c.visible || mode === 'trip') return false; if (rubs.on) return touching(x, y); // in flight he never catches a click meant for your work
     const b = bodyCenter(); return Math.hypot(x - b.x, y - b.y) < 36; }
   function overNest(x, y) { if (!shelfItems.length || mode !== 'idle') return false; const l = L(); return Math.abs(x - (l.standX + 2)) < 26 && y > l.perchY + 4 && y < l.perchY + 40; }
   function overDom(x, y) { const e = document.elementFromPoint(x, y); return !!(e && e !== document.body && e !== canvas && e !== document.documentElement); }
@@ -512,7 +512,7 @@
   function reportZones(now) {
     if (!bridge.hitZones || now - lastZonesAt < 80) return;
     const z = [];
-    if (c.visible && mode !== 'trip') { const b = bodyCenter(); z.push([Math.round(b.x - 36), Math.round(b.y - 36), 72, 72]); }
+    if (c.visible && mode !== 'trip') { const b = bodyCenter(); const q = rubs.on ? 56 : 36; z.push([Math.round(b.x - q), Math.round(b.y - q), q * 2, q * 2]); }
     if (shelfItems.length && mode === 'idle') { const l = L(); z.push([l.standX - 24, l.perchY + 6, 52, 34]); }
     for (const e of [el.card, el.ask, el.shelf, el.grip].concat(el.status.classList.contains('act') ? [el.status] : [])) if (!e.classList.contains('hidden')) { const r = e.getBoundingClientRect(); if (r.width) z.push([Math.round(r.left) - 6, Math.round(r.top) - 6, Math.round(r.width) + 12, Math.round(r.height) + 12]); }
     if (el.cardUndo && !el.card.classList.contains('hidden') && !el.cardUndo.classList.contains('hidden')) { const r = el.cardUndo.getBoundingClientRect(); z.push([r.left, r.top, r.width, r.height].map(Math.round)); } // inside the card already; listed so the Windows click test can aim at it
@@ -527,15 +527,16 @@
   window.addEventListener('mousemove', (e) => {
     mouse.x = e.clientX; mouse.y = e.clientY;
     const h = overCreature(e.clientX, e.clientY); if (h && (!hover || !hoverSince)) hoverSince = performance.now(); const came = h && !hover; hover = h; if (came) nudge();
+    rub(e.clientX, e.clientY, performance.now(), e.buttons !== 0);
     peekNest();
     if (dragging && e.buttons === 0 && e.isTrusted) letGo();
     if (dragging && !dragging.fixed) { if (!dragging.moved && Math.abs(e.clientY - dragging.y0) > 4) dragging.moved = true;
       if (dragging.moved) { const l = L(); eyelineFrac = Math.min(0.9, Math.max(0.06, e.clientY / l.H)); snapToPerch(); if (c.pose !== 'drag') setPose('drag'); } }
     syncInteractive();
   });
-  window.addEventListener('mouseleave', () => { hover = false; mouse.x = mouse.y = -999; peekNest(); syncInteractive(); });
+  window.addEventListener('mouseleave', () => { hover = false; endScratch(); mouse.x = mouse.y = -999; peekNest(); syncInteractive(); });
   window.addEventListener('mousedown', (e) => {
-    if (e.button !== 0) return;
+    endScratch(); if (e.button !== 0) return;
     if (!overCreature(e.clientX, e.clientY)) return;
     if (mode === 'waiting') { if (bridge.click) bridge.click({ on: 'him', mode }); lookAtIt(); return; } // the first click is "show me"
     if (bridge.click) bridge.click({ on: 'him', mode, x: e.clientX, y: e.clientY, focused: document.hasFocus() });
@@ -568,6 +569,57 @@
   });
   bridge.on('status', (m) => { if (m && m.text) showStatus(m.text, 6000); });
   bridge.on('auto-trip', (d) => { if (mode === 'idle' && !dragging) runTrip(d && d.live ? 'live' : 'auto', null, [], { invited: false }); });
+  // ---------- a scratch ----------
+  /* Rub the pointer up and down on him, quickly, and it turns into a little hand. He shuts his eyes and leans in, and every
+     stroke sends a piano note out of his beak. Purely for the two of you: it fetches nothing, teaches him nothing, and is
+     over when the hand leaves. A pointer just crossing him never turns back on itself three times in under a second. */
+  const rubs = { on: false, dir: 0, ext: 0, turns: [], vel: 0, y: 0, at: 0, grow: 0, high: 0, last: 0, off: 0, strokes: 0, sung: 0, step: 4 };
+  const SCRATCH = { turn: 5, turns: 3, within: 850, idle: 1300, away: 260 };
+  const touching = (x, y) => { const b = bodyCenter(); return c.visible && Math.hypot(x - b.x, y - b.y) < (rubs.on ? 56 : 38); };
+  function rub(x, y, now, pressed) {
+    const ok = mode === 'idle' && !dragging && !pressed && touching(x, y);
+    if (!ok) { rubs.turns.length = 0; rubs.dir = 0; if (rubs.on) { if (mode !== 'idle' || pressed) endScratch(); else if (!rubs.off) rubs.off = now; } rubs.y = y; rubs.at = now; return; }
+    rubs.off = 0; const dt = Math.max(1, now - rubs.at); rubs.vel += (Math.max(-1, Math.min(1, (y - rubs.y) / dt * 1.6)) - rubs.vel) * 0.45; rubs.y = y; rubs.at = now;
+    if (!rubs.dir) { rubs.dir = 1; rubs.ext = y; }
+    if ((y - rubs.ext) * rubs.dir >= 0) { rubs.ext = y; return; }
+    if (Math.abs(y - rubs.ext) < SCRATCH.turn) return;
+    rubs.dir = -rubs.dir; rubs.ext = y; rubs.last = now; rubs.turns.push(now); while (now - rubs.turns[0] > SCRATCH.within) rubs.turns.shift();
+    if (rubs.on) stroke(now); else if (rubs.turns.length >= SCRATCH.turns) startScratch(now);
+  }
+  function startScratch(now) { rubs.on = true; rubs.strokes = 0; rubs.off = 0; rubs.high = mouse.y < c.y - 36 ? 1 : 0; rubs.step = 3 + ((Math.random() * 3) | 0); stir(); setPose('bliss'); canvas.classList.add('scratching'); el.hello.classList.add('hidden'); stroke(now); }
+  function endScratch() {
+    if (!rubs.on) return; rubs.on = false; rubs.turns.length = 0; rubs.off = 0; canvas.classList.remove('scratching'); lastStir = performance.now(); syncInteractive();
+    if (bridge.click) bridge.click({ on: 'scratch', strokes: rubs.strokes }); if (mode === 'idle' && c.pose === 'bliss') setPose('sigh');
+  }
+  function stroke(now) {
+    rubs.strokes++; if (now - rubs.sung < 190) return; rubs.sung = now; // a note a stroke, five a second at most
+    // a tune that wanders up and down five notes that always sound well together: a down stroke steps down, an up stroke up
+    rubs.step = Math.max(0, Math.min(11, rubs.step + rubs.dir * -1 * (Math.random() < 0.3 ? 2 : 1) + (Math.random() < 0.25 ? 1 : 0) * (rubs.step < 6 ? 1 : -1)));
+    const r = c.rig || {}, n = notes.length; if (n > 14) notes.shift();
+    notes.push({ x: c.x - 39 - (r.hx || 0), y: c.y - 38 + (r.hy || 0) + (r.drop || 0), vx: -20 - ((rubs.strokes * 0.618) % 1) * 44, vy: -26 - rubs.step * 2.6, rot: 0, phase: Math.random() * 6, age: 0, kind: [0, 1, 0, 2][(Math.random() * 4) | 0], color: ['blue', 'red', 'yellow'][rubs.strokes % 3], size: 0, full: 0.78 + Math.random() * 0.3 });
+    if (can.hum) piano(rubs.step);
+  }
+  /* A quiet little piano, made on the spot: a few decaying sine partials per note, softened. It lets go of the speakers a few seconds
+     after the last note. */
+  const SCALE = [0, 2, 4, 7, 9]; let box = null, boxTimer = null;
+  function piano(step, late) {
+    try {
+      if (!box) { const a = new AudioContext(), soft = a.createBiquadFilter(), out = a.createGain(); soft.type = 'lowpass'; soft.frequency.value = 3200; out.gain.value = 0.11; soft.connect(out); out.connect(a.destination); box = { a, soft }; }
+      // not allowed to sound yet: this note is dropped rather than saved up, or they'd all come out at once later
+      if (box.a.state !== 'running') { const asked = performance.now(); if (!late) box.a.resume().then(() => { if (performance.now() - asked < 150) piano(step, true); }).catch(() => {}); return; }
+      const { a, soft } = box, t0 = a.currentTime + 0.005, f = 392 * Math.pow(2, (SCALE[step % 5] + 12 * Math.floor(step / 5)) / 12);
+      [[1, 1, 1.5], [2.001, 0.42, 0.95], [3.003, 0.2, 0.6], [4.01, 0.09, 0.4], [6.02, 0.035, 0.2]].forEach(([k, g, d]) => { const o = a.createOscillator(), v = a.createGain(); o.frequency.value = f * k; v.gain.setValueAtTime(0.0001, t0); v.gain.exponentialRampToValueAtTime(g * (0.8 + Math.random() * 0.2), t0 + 0.006); v.gain.exponentialRampToValueAtTime(0.0001, t0 + d); o.connect(v); v.connect(soft); o.start(t0); o.stop(t0 + d + 0.05); });
+      clearTimeout(boxTimer); boxTimer = setTimeout(() => { if (box) { box.a.close().catch(() => {}); box = null; } }, 4000);
+    } catch (e) { /* no speakers: the notes still float */ }
+  }
+  function drawScratch(now, dt) {
+    if (rubs.on && ((rubs.off && now - rubs.off > SCRATCH.away) || now - rubs.last > SCRATCH.idle || mode !== 'idle')) endScratch();
+    rubs.grow += ((rubs.on ? 1 : 0) - rubs.grow) * Math.min(1, dt * (rubs.on ? 16 : 11)); if (now - rubs.at > 60) rubs.vel *= Math.max(0, 1 - dt * 8);
+    rubs.high += ((mouse.y < c.y - 36 ? 1 : 0) - rubs.high) * Math.min(1, dt * 7);
+    for (let i = notes.length - 1; i >= 0; i--) { const n = notes[i]; n.age += dt; n.x += (n.vx + Math.sin(n.age * 3.4 + n.phase) * 16) * dt; n.y += n.vy * dt; n.vy *= 1 - dt * 0.25; n.rot = Math.sin(n.age * 3.4 + n.phase) * 0.22; n.size = Math.min(1, n.age * 3.2) * Math.min(1, (2.3 - n.age) * 1.8) * n.full; n.alpha = 1; if (n.age >= 2.3) notes.splice(i, 1); else CR.drawNote(ctx, n); }
+    if (rubs.grow > 0.03 && mouse.x > 0) CR.drawHand(ctx, mouse.x, mouse.y, rubs.vel, rubs.grow, rubs.high);
+  }
+
   // ---------- live session ----------
   /* What he finds while you work goes into the nest under his perch as an egg: a count, no names, nothing to read.
      Rest the pointer on him or the nest and the names open; move away and they fold up again. */
@@ -662,12 +714,12 @@
     requestAnimationFrame(frame);
     tick(now);
     if (mode === 'waiting' && hover && hoverSince && now - hoverSince > LOOK_MS) lookAtIt();
-    const still = (c.pose === 'rest' || c.pose === 'wait' || c.pose === 'doze') && CR.energy(c.rig) < 14 && tweens.size === 0 && puffs.length === 0 && feathers.length === 0 && glints.length === 0;
+    const still = (c.pose === 'rest' || c.pose === 'wait' || c.pose === 'doze') && CR.energy(c.rig) < 14 && tweens.size === 0 && puffs.length === 0 && feathers.length === 0 && glints.length === 0 && notes.length === 0 && rubs.grow < 0.03;
     if (still && now - lastDraw < (c.pose === 'doze' ? 80 : 40)) return; // only his breathing is left: 25 frames a second is plenty, 12 asleep
     const dt = Math.min(0.1, (now - lastDraw) / 1000) || 0.016; lastDraw = now;
     const t = (now - tStart) / 1000; const l = L();
     c.nod = Math.max(0, c.nod - dt * 5);
-    c.rig = CR.ease(c.rig, c.pose, (now - c.poseAt) / 1000, t, dt, { flap: c.flap, nod: c.nod, look: c.lookDir });
+    c.rig = CR.ease(c.rig, c.pose, (now - c.poseAt) / 1000, t, dt, { flap: c.flap, nod: c.nod, look: c.lookDir, rub: calm && calm.matches ? 0 : rubs.vel, high: rubs.high });
     // look at the cursor when he's got nothing better to do; while he waits he keeps his eyes to himself
     if (mode === 'idle' || mode === 'present') { const b = bodyCenter(); const target = mouse.x < 0 ? 0 : Math.max(-1, Math.min(1, (mouse.x - b.x) / 240)) * c.facing; c.lookDir += (target - c.lookDir) * 0.15; }
     ctx.clearRect(0, 0, l.W, l.H);
@@ -678,6 +730,7 @@
     for (let i = feathers.length - 1; i >= 0; i--) { const s = feathers[i]; s.vy = Math.min(38, s.vy + 90 * dt); s.x += (s.vx + Math.sin(now / 260 + i) * 22) * dt; s.y += s.vy * dt; s.rot += s.vr * dt; s.alpha -= dt * 0.75; if (s.alpha <= 0) feathers.splice(i, 1); else CR.drawFeather(ctx, s); }
     for (let i = glints.length - 1; i >= 0; i--) { const g = glints[i]; g.life -= dt * 3.2; if (g.life <= 0) glints.splice(i, 1); else CR.drawGlint(ctx, g.x, g.y, g.life); }
     if (c.visible) drawCreature(t);
+    drawScratch(now, dt);
     if (mode === 'present' && !el.card.classList.contains('hidden')) positionCard();
     placeGrip();
     reportZones(now);
@@ -698,5 +751,5 @@
   })();
 
   // expose a little for the demo page
-  window.__gofer = { runTrip, undo, lift: () => lift(held1(), el.cardHead), ask: () => (mode === 'ask' ? { text: el.askInput.value, ear: el.askEar.textContent, mic: !!mic } : null), state: () => mode, play: (n) => { if (mode !== 'idle' || !CR.PHASES[n]) return; stir(); setPose(n); if (!CR.PHASES[n].once || n === 'getup' || n === 'oops') { clearTimeout(poseTimer); poseTimer = setTimeout(() => { if (mode === 'idle' && c.pose === n) lieDown(); }, CR.PHASES[n].once || 6000); } if (n === 'doze') clearTimeout(poseTimer); /* he sleeps until something wakes him */ }, pose: () => c.pose, where: () => [c.x, c.y, c.scale, c.view, c.visible, c.pose], setHoldMs: (ms) => { holdMs = ms; } };
+  window.__gofer = { runTrip, undo, scratch: () => ({ on: rubs.on, strokes: rubs.strokes, notes: notes.length, sounding: !!box }), lift: () => lift(held1(), el.cardHead), ask: () => (mode === 'ask' ? { text: el.askInput.value, ear: el.askEar.textContent, mic: !!mic } : null), state: () => mode, play: (n) => { if (mode !== 'idle' || !CR.PHASES[n]) return; stir(); setPose(n); if (!CR.PHASES[n].once || n === 'getup' || n === 'oops') { clearTimeout(poseTimer); poseTimer = setTimeout(() => { if (mode === 'idle' && c.pose === n) lieDown(); }, CR.PHASES[n].once || 6000); } if (n === 'doze') clearTimeout(poseTimer); /* he sleeps until something wakes him */ }, pose: () => c.pose, where: () => [c.x, c.y, c.scale, c.view, c.visible, c.pose], setHoldMs: (ms) => { holdMs = ms; } };
 })();

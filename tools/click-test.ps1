@@ -5,6 +5,7 @@
 #   Round 4: a PDF with a preview: hover the picture (card opens wide), glide down, click "click to open"
 #   Round 3b: "Go back to..." -> the file before it returns (undo)
 #   Round 6 (runs before 5): Ctrl+Alt+B -> he listens; type, switch to another app -> he holds it; the key again -> he goes
+#   Round 10 (runs after 6): a scratch: quick strokes up and down on him
 #   Round 7: Carry: drag the card into another program's window; let go on him instead -> nothing happens
 #   Round 8: The Set: "harvest market stuff" -> several files in the nest; drag them all at once; Open all
 #   Round 9: Talk: hold Ctrl+Alt+B (with key repeat, as a real hand does) while a recording plays as the microphone
@@ -20,6 +21,7 @@ public static class M {
   [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
   [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint dx, uint dy, uint d, UIntPtr e);
   [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint f, UIntPtr e);
+  public static void Nudge() { mouse_event(1, 0, 0, 0, UIntPtr.Zero); }
   public static void Key(byte vk, bool down) { keybd_event(vk, 0, down ? 0u : 2u, UIntPtr.Zero); }
   public static void Glide(int x0, int y0, int x1, int y1, int ms) { int n = Math.Max(1, ms / 15); for (int i = 1; i <= n; i++) { SetCursorPos(x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n); mouse_event(1, 0, 0, 0, UIntPtr.Zero); System.Threading.Thread.Sleep(15); } }
   public static void Drag(int x0, int y0, int x1, int y1) { SetCursorPos(x0, y0); System.Threading.Thread.Sleep(300); SetCursorPos(x0 + 1, y0); System.Threading.Thread.Sleep(300);
@@ -149,6 +151,13 @@ try {
     WaitFor 'card' { (Mode) -eq 'present' } 20 | Out-Null; Start-Sleep 1
   }
   Check 'round 6: tapping the key never opened the microphone' (-not (Lines | Select-String '\[talk\]'))
+  # Round 10 (runs here): a scratch. Quick real strokes on him; then a click still works.
+  function Scratch { $c = (Zones)[0]; $cx = $wa.X + $c[0] + 38; $cy = $wa.Y + $c[1] + 36; for ($i = 0; $i -lt 160; $i++) { [M]::SetCursorPos($cx, $cy + [int](10 * [Math]::Sin($i / 2.2))) | Out-Null; [M]::Nudge(); Start-Sleep -Milliseconds 12; if ($i -eq 120) { Snap 'scratch' } }; [M]::SetCursorPos(300, 500) | Out-Null; [M]::Nudge() }
+  if ((Mode) -eq 'present') { ClickHim; Start-Sleep -Milliseconds 700; [System.Windows.Forms.SendKeys]::SendWait('{ESC}') }; WaitFor 'idle' { (Mode) -eq 'idle' } 25 | Out-Null; Start-Sleep 2
+  Scratch
+  Check 'round 10: rubbing the pointer on him is a scratch' (WaitFor 'scratch' { Lines | Select-String '"on":"scratch","strokes":([5-9]|\d\d)' } 4)
+  Check 'round 10: and it opens nothing' ((Mode) -eq 'idle')
+  Start-Sleep 2
   # Round 7: Carry. A real drag into another program, and one that ends back on him.
   function Drops { if (Test-Path $dropped) { @(Get-Content $dropped) } else { @() } }
   function Rest { if ((Mode) -eq 'present') { ClickHim; Start-Sleep -Milliseconds 700; [System.Windows.Forms.SendKeys]::SendWait('{ESC}') }; WaitFor 'idle' { (Mode) -eq 'idle' } 25 | Out-Null; Get-Process OpenWith, notepad -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue; Start-Sleep 2 }
@@ -248,5 +257,5 @@ try {
   Get-Process electron, Dodo -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 }
 $failed = $results | Where-Object { -not $_.Pass }
-if ($failed -or $results.Count -lt 28) { Write-Host "click test failed"; exit 1 }
+if ($failed -or $results.Count -lt 30) { Write-Host "click test failed"; exit 1 }
 Write-Host "click test passed"

@@ -25,6 +25,8 @@ He used to be called Skitter. How he behaves, and why, is in **[docs/behavior.md
 | Right-click › Start live session, or Ctrl+Alt+L | He works alongside you. Good finds wait in his nest as eggs; a strong one he brings to his perch (green light on the perch = on) |
 | Rest the pointer on him or the nest | The names of what's in the nest open. Click one for its card; × drops it |
 | Drag him up or down | Moves his perch |
+| Rub the pointer up and down on him, quickly | It turns into a little hand and he hums while you scratch him |
+| He's asleep | Rest the pointer on him and he wakes. Call him and he's up at once |
 | He didn't find it | Right-click › "He missed a file", pick the file: he says why, fixes what he can, and learns |
 | Right-click him, or the tray icon | His menu: What Dodo can do, live session, bring back the last one, how often you keep what he brings |
 

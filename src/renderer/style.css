@@ -16,6 +16,7 @@ body { font-family: var(--font); color: var(--ink); -webkit-user-select: none; u
 #stage { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
 #stage.hand { cursor: pointer; }
 #stage.grab { cursor: grabbing; }
+#stage.scratching { cursor: none; } /* the little hand is drawn in its place */
 .hidden { display: none !important; }
 
 /* the nest, opened: what he found while you worked. Folded away until you look (see behavior.md, rule 1) */

@@ -52,10 +52,9 @@ body { background: linear-gradient(160deg, var(--wall-a), var(--wall-b) 55%, var
 #panelBox { border: 1px solid var(--win-edge); border-radius: 14px; padding: 0; width: min(560px, calc(100vw - 32px)); height: min(760px, calc(100vh - 32px)); overflow: hidden; background: var(--win); box-shadow: 0 24px 70px rgba(0,0,0,0.4); }
 #panelBox::backdrop { background: rgba(10,18,40,0.35); } #panelFrame { border: 0; width: 100%; height: 100%; display: block; }
 
-.controls {
-  position: fixed; left: max(16px, env(safe-area-inset-left, 0px)); bottom: max(14px, env(safe-area-inset-bottom, 0px)); z-index: 3;
-  display: flex; flex-wrap: wrap; gap: 8px; max-width: calc(100vw - 150px); align-items: center;
-}
+.dock { position: fixed; left: max(16px, env(safe-area-inset-left, 0px)); bottom: max(14px, env(safe-area-inset-bottom, 0px)); z-index: 3; display: flex; flex-direction: column; gap: 10px; max-width: calc(100vw - 32px); pointer-events: none; }
+.dock > * { pointer-events: auto; }
+.controls { display: flex; flex-wrap: wrap; gap: 8px; max-width: calc(100vw - 150px); align-items: center; }
 .controls button {
   font: 600 13px var(--font-body); color: var(--ctl-fg); background: var(--ctl); border: 1px solid var(--ctl-edge); border-radius: 999px;
   padding: 8px 14px; cursor: pointer; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
@@ -65,7 +64,7 @@ body { background: linear-gradient(160deg, var(--wall-a), var(--wall-b) 55%, var
 .controls .tally { font-size: 12px; color: var(--ctl-fg); opacity: 0.8; padding: 6px 10px; background: var(--ctl); border: 1px solid var(--ctl-edge); border-radius: 999px; font-variant-numeric: tabular-nums; }
 .intro { position: fixed; top: max(12px, env(safe-area-inset-top, 0px)); left: max(16px, env(safe-area-inset-left, 0px)); right: 90px; z-index: 3; font-size: 12.5px; color: var(--win-fg); opacity: 0.85; display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
 .intro b { font-family: var(--font-display); font-size: 17px; font-weight: 700; }
-.phases { position: fixed; left: max(16px, env(safe-area-inset-left, 0px)); bottom: calc(max(14px, env(safe-area-inset-bottom, 0px)) + 46px); z-index: 3; max-width: min(620px, calc(100vw - 32px)); display: flex; flex-wrap: wrap; gap: 6px; }
+.phases { max-width: min(760px, calc(100vw - 32px)); max-height: 40vh; overflow: auto; display: flex; flex-wrap: wrap; gap: 6px; }
 .phases[hidden] { display: none; }
 .phases button { font: 600 12px var(--font-body); color: var(--ctl-fg); background: var(--ctl); border: 1px solid var(--ctl-edge); border-radius: 8px; padding: 6px 10px; cursor: pointer; }
 .phases button:hover { border-color: var(--ctl-accent); } .phases button:focus-visible { outline: 2px solid var(--ctl-accent); outline-offset: 2px; }
@@ -90,6 +89,7 @@ body { background: linear-gradient(160deg, var(--wall-a), var(--wall-b) 55%, var
     <div class="doc" id="docbody"></div>
     <div class="attach" id="attach"><span class="tip">Drag a file here from his beak, his card or his nest</span></div>
   </div>
+  <div class="dock">
   <div class="phases" id="phases" hidden></div>
   <div class="controls">
     <button id="btnAsk" type="button">Make him listen</button>
@@ -102,6 +102,7 @@ body { background: linear-gradient(160deg, var(--wall-a), var(--wall-b) 55%, var
     <button id="btnSleep" type="button">Let him sleep</button>
     <button id="btnPhases" type="button" aria-expanded="false" aria-controls="phases">See every animation</button>
     <span class="tally" id="tally">On his own: nothing yet</span>
+  </div>
   </div>
   <div class="toast" id="toast"></div>
 </div>

@@ -42,12 +42,20 @@ He may go looking on his own. He may not show you anything on his own.
 
 | Starts on | Starts off |
 |---|---|
-| Carry, The Set, search by meaning | Talk, going looking on his own, live sessions, the search log, starting with Windows |
+| Carry, The Set, search by meaning, piano notes when you scratch him | Talk, going looking on his own, live sessions, the search log, starting with Windows |
 
 - **What he does from the start,** because fetching depends on it: he indexes the folders you allow, notices which of your files you open and when, and glances at the document in front when you send him. Rule 3 says what becomes of that.
 - **He offers once.** After you've kept ten of his files, he asks whether to go looking on his own. He asks inside the box you just opened, never by interrupting, and never again whatever you answer.
 - **A better default reaches people who never touched the switch.** His settings file holds only what you changed. Someone upgrading from Skitter keeps the switches they had.
 - **What we left out:** reminders, and chatting. Both mean speaking first, or having nothing in his beak, and that is how desktop helpers died.
+
+## A scratch
+
+Rub the pointer up and down on him, quickly, and it turns into a little hand. He shuts his eyes, leans into it, and hums: one piano note out of his beak for every stroke. After a few seconds he melts. Take the hand away and he sighs.
+
+- **It's the one thing he does that has no job.** It fetches nothing, opens nothing and teaches him nothing, and only you can start it. That is why it doesn't break the idea above: he never asks for it.
+- **It can't happen by accident.** A pointer crossing him never turns back on itself three times in under a second. Pressing the button is still a click.
+- **The sound is quiet and yours to switch off** (*Piano notes*). It's the only sound he ever makes. The notes still float without it.
 
 ## The three tools
 
@@ -97,6 +105,7 @@ He raises his own bar to aim for at least 60%. If the number stays low, better a
 | Quiet until you say otherwise: the defaults, and the single offer | `tools/test-manners.js`, `tools/smoke.js` |
 | Carry: the real file lands in another program, as a copy; let go on him and nothing happens | `tools/click-test.ps1` (a real drag on Windows) |
 | The Set: what goes in, what stays out, one click opens them all | `tools/test-manners.js`, `tools/smoke.js`, `tools/click-test.ps1` |
+| A scratch: starts only on quick strokes, opens nothing, silent when switched off | `tools/smoke.js`, `tools/click-test.ps1` |
 | Talk: hears recorded requests, corrects names, ignores silence, uses no network | `tools/test-voice.js` |
 | Talk: a tap never opens the microphone; holding does; he waits for go | `tools/smoke.js`, `tools/click-test.ps1` |
 | Rule 1: waits, ignores a passing pointer, opens when looked at, puts it away | `tools/smoke.js` (the real window) and `tools/click-test.ps1` (real mouse on Windows) |
@@ -113,6 +122,7 @@ Drawn and animated in `src/renderer/creature.js` (`PHASES`). Each phase sets tar
 | Resting on his belly, looking around, preening, ruffling, dozing | Nothing to do |
 | Waking up | You rested the pointer on him while he slept |
 | Woken by your call | You called him, or sent him, while he slept |
+| Being scratched, then a sigh | You're rubbing the pointer on him; you stopped |
 | Getting up, listening | You called him; he nods as you type |
 | Ready | He has your request and is waiting for your word |
 | Winding up, taking off, flying into the screen | He's been sent, or had an idea |

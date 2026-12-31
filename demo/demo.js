@@ -14,7 +14,7 @@
     S.title = d.title; S.context = d.context;
     $('doctitle').textContent = d.title;
     $('docbody').innerHTML = '<h1></h1>' + d.body.map(() => '<p></p>').join('') + '<p class="dim"></p>';
-    $('docbody').querySelector('p.dim').textContent = S.on.autoMode ? 'Give him a few seconds. If he thinks of something, he\u2019ll slip away and wait on his perch with it. Rest your pointer on him to see what it is.' : 'He stays put until you call him: click him, or press Ctrl+Alt+B. Try \u201cthe market stuff\u201d, then drag what he brings into this window.';
+    $('docbody').querySelector('p.dim').textContent = S.on.autoMode ? 'Give him a few seconds. If he thinks of something, he\u2019ll slip away and wait on his perch with it. Rest your pointer on him to see what it is.' : 'He stays put until you call him: click him, or press Ctrl+Alt+B. Try \u201cthe market stuff\u201d, then drag what he brings into this window. Or just rub your pointer up and down on him.';
     $('docbody').querySelector('h1').textContent = d.h;
     $('docbody').querySelectorAll('p:not(.dim)').forEach((p, k) => { p.textContent = d.body[k]; });
     clearTimeout(autoTimer);
@@ -72,7 +72,12 @@
   // every phase, on demand
   const box = $('phases'), P = window.Creature.PHASES;
   const flight = document.createElement('button'); flight.type = 'button'; flight.textContent = 'The whole flight'; flight.addEventListener('click', () => { if (window.__gofer.state() === 'idle') window.__gofer.runTrip('task', 'lantern palette', []); }); box.appendChild(flight);
-  for (const n of Object.keys(P)) { if (['fly', 'crouch', 'leap', 'flare', 'land', 'wait', 'offer', 'rest'].includes(n)) continue; const b = document.createElement('button'); b.type = 'button'; b.textContent = P[n].label; b.addEventListener('click', () => (n === 'doze' ? nap() : n === 'wake' || n === 'roused' ? nap(n) : window.__gofer.play(n))); box.appendChild(b); }
+  for (const n of Object.keys(P)) { if (['fly', 'crouch', 'leap', 'flare', 'land', 'wait', 'offer', 'rest'].includes(n)) continue; const b = document.createElement('button'); b.type = 'button'; b.textContent = P[n].label; b.addEventListener('click', () => (n === 'bliss' ? showScratch() : n === 'doze' ? nap() : n === 'wake' || n === 'roused' ? nap(n) : window.__gofer.play(n))); box.appendChild(b); }
+  // the same gesture you'd make, played for you
+  function showScratch() {
+    if (window.__gofer.state() !== 'idle') return; const t0 = performance.now(), [x, y] = window.__gofer.where(), move = (mx, my) => window.dispatchEvent(new MouseEvent('mousemove', { clientX: mx, clientY: my, bubbles: true }));
+    const iv = setInterval(() => { const t = performance.now() - t0; if (t > 4200) { clearInterval(iv); move(200, 400); return; } move(x + (t > 2100 ? 4 : 2), y - (t > 2100 ? 44 : 24) + Math.sin(t / 48) * 9); }, 14);
+  }
   // both ways of waking start from asleep
   let naps = 0;
   async function nap(then) {

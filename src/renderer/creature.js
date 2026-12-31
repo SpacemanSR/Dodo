@@ -114,7 +114,7 @@
   const REST = { flat: 0, drop: 0, hop: 0, lean: 0, hx: 0, hy: 0, tilt: 0, tail: 0, spread: 0, lift: 0, bend: 0, puff: 0, lid: 0, look: 0, gaze: 0.3, beak: 0, shake: 0, smile: 0, brow: 0, air: 0, zzz: 0, ask: 0, book: 0 };
   /* [how quick, how damped]: under 1 overshoots */
   const SPRING = { flat: [11, 0.8], drop: [13, 0.5], hop: [17, 0.62], lean: [11, 0.5], hx: [13, 0.6], hy: [13, 0.55], tilt: [12, 0.52], tail: [8.5, 0.3], spread: [16, 0.78], lift: [30, 0.62], bend: [20, 0.5], puff: [9, 0.8],
-    lid: [24, 1], look: [17, 0.85], gaze: [15, 0.9], beak: [20, 0.6], shake: [70, 0.9], smile: [40, 1], brow: [16, 0.7], air: [24, 1], zzz: [4, 1], ask: [15, 0.5], book: [12, 0.7] };
+    lid: [24, 1], look: [17, 0.85], gaze: [15, 0.9], beak: [20, 0.6], shake: [70, 0.9], smile: [40, 1], brow: [16, 0.7], air: [24, 1], zzz: [9, 1], ask: [15, 0.5], book: [12, 0.7] };
   const sin = Math.sin, cos = Math.cos, PI = Math.PI;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const fade = (pt, d) => { const u = clamp(1 - pt / d, 0, 1); return u * u * (3 - 2 * u); };           // 1 → 0, soft at both ends
@@ -137,6 +137,11 @@
     /* Called while asleep, he's up before he's awake: everything stands on end, a shake of the head, and he's listening. */
     roused: { label: 'Woken by your call', once: 900, next: 'listen', pep: 1.2, f: (pt) => { if (pt < 0.3) return { drop: -1, hop: pt < 0.16 ? 5 : 0, hx: -1, hy: -8, tilt: -0.16, puff: 2.3, spread: 0.9, lift: 0.55, tail: 0.6, brow: 1, beak: 0.9, gaze: -0.2 };
       const e = fade(pt - 0.3, 0.55), a = (pt - 0.3) * 27; return { drop: 3 * e, hx: 2 + sin(a) * 3.4 * e, hy: 1, tilt: sin(a - 0.6) * 0.17 * e, puff: 0.6 + e, tail: 0.15 + sin(a) * 0.12 * e, lid: 0.6 * e, shake: sin(pt * 46) * 0.9 * e }; } },
+    /* Being scratched: eyes shut, chest out, leaning into the hand and nodding along to his own tune; after a few seconds he melts.
+       x.rub: -1…1, which way the hand is going; x.high: 1 when it's on his head, 0 on his back */
+    bliss:  { label: 'Being scratched', f: (pt, t, x) => { const m = rise(pt, 2.5, 5.5), r = x.rub || 0, h = x.high || 0; return belly(t, { smile: 1, drop: 6.6 + m * 1.4 + r * 0.5, hx: 2.5 - h * 1.5 + sin(t * 2.6) * 1.1, hy: 0.5 - h * 2.5 + m * 2.5 + r * 1.3, tilt: -0.2 * h - 0.04 + sin(t * 2.6 - 0.5) * 0.13 + m * 0.08,
+      lean: r * 0.03, puff: 1.5 - m * 0.4, shake: r * 0.7, tail: 0.28 + sin(t * 11) * (0.16 - m * 0.06), beak: 0.42 + sin(t * 5.2) * 0.3 }); } },
+    sigh:   { label: 'That was nice', once: 1500, next: 'rest', f: (pt, t) => (pt < 0.85 ? belly(t, { smile: 1, hy: 2 + 3 * rise(pt, 0.15, 0.7), puff: 1.6 - 2.4 * rise(pt, 0.15, 0.7), tail: 0.05, tilt: 0.06 }) : belly(t, { hy: 1.5, lid: 0.25 * fade(pt - 0.85, 0.5), puff: 0.6, tail: 0.2 * fade(pt - 0.85, 0.6) })) },
     settle: { label: 'Settling down', once: 1150, next: 'rest', f: (pt, t) => { const down = rise(pt, 0.12, 0.6), w = sin(pt * 15) * fade(Math.max(0, pt - 0.35), 0.75); // a look down, a slow sink, then the shuffle of a hen on a nest
       return { flat: down > 0.6 ? 1 : 0, drop: 7 * down, hx: 1 + down, hy: 5 * sin(PI * clamp(pt / 0.7, 0, 1)) + 3.5 * down, tilt: 0.22 * sin(PI * clamp(pt / 0.7, 0, 1)), shake: pt > 0.35 ? w * 1.7 : 0, tail: 0.12 + w * 0.25, lid: 0.3 * down, spread: pt > 0.3 && pt < 0.75 ? 0.5 : 0, lift: -0.3 + w * 0.15 }; } },
     getup:  { label: 'Getting up', once: 720, next: 'listen', f: (pt) => (pt < 0.2 ? { flat: 1, drop: 9, hx: 2, hy: 6, lid: 0.3, tail: -0.25, tilt: 0.12, spread: 0.45, lift: 0.5 } // winds up…
@@ -355,7 +360,30 @@
     ctx.save(); ctx.translate(x, y); path(ctx, [[0, -r], [0, 0, r, 0], [0, 0, 0, r], [0, 0, -r, 0], [0, 0, 0, -r]], true);
     ctx.fillStyle = C.yellow; ctx.fill(); ctx.strokeStyle = C.line; ctx.lineWidth = 1; ctx.stroke(); ctx.restore();
   }
+  /* The hand your pointer turns into while you scratch him. Origin = the fingertips, so it sits where the pointer was.
+     curl -1…1 bends the fingers with the stroke; grow 0…1 is it forming; high 0…1 brings it
+     in from behind, so a scratch on the head doesn't cover his face. */
+  function drawHand(ctx, x, y, curl, grow, high) {
+    ctx.save(); ctx.translate(x, y); ctx.scale(grow * 0.74, grow * 0.74); ctx.rotate(-0.12 - (high || 0) * 1.15 + curl * 0.1); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    const tips = [[-5.5, 3.5], [-1.2, 0.2], [4, -0.6], [9, 1.2]], base = [[3, 13.5], [6.4, 11.5], [10, 11.5], [13.4, 13]];
+    const finger = (i) => { const [a, b] = tips[i], [c, d] = base[i], k = curl * (1.6 + (i % 2) * 0.7); ctx.beginPath(); ctx.moveTo(c, d); ctx.quadraticCurveTo((a + c) / 2 + 2.2, (b + d) / 2 - 3.5 + k * 0.6, a, b + k + 1.5); };
+    const palm = () => path(ctx, [[1.5, 15], [2, 10.5, 8, 10], [15.5, 10, 16, 15.5], [16.5, 22, 11, 23.5], [3.5, 24, 1.5, 15]], true), thumb = () => { ctx.beginPath(); ctx.moveTo(4.5, 19); ctx.quadraticCurveTo(-1, 18.5, -2.6, 14 + curl); };
+    ctx.save(); ctx.shadowColor = 'rgba(10,20,45,0.3)'; ctx.shadowBlur = 4; ctx.shadowOffsetY = 1.5; ctx.strokeStyle = C.line; ctx.lineWidth = 7.6; for (let i = 0; i < 4; i++) { finger(i); ctx.stroke(); } thumb(); ctx.stroke(); palm(); ctx.lineWidth = 3.4; ctx.stroke(); ctx.restore();
+    ctx.strokeStyle = C.white; ctx.lineWidth = 4.4; thumb(); ctx.stroke(); palm(); ctx.fillStyle = C.white; ctx.fill();
+    for (let i = 3; i >= 0; i--) { ctx.strokeStyle = C.line; ctx.lineWidth = 6.4; finger(i); ctx.stroke(); ctx.strokeStyle = C.white; ctx.lineWidth = 4.4; finger(i); ctx.stroke(); }
+    ctx.beginPath(); ctx.ellipse(9, 16, 5.6, 4.6, 0, 0, Math.PI * 2); ctx.fillStyle = C.white; ctx.fill();          // the back of the hand runs into the fingers
+    shape(ctx, [[3.4, 22], [9.5, 20.4, 15.4, 21.2], [17, 23, 15.8, 25.6], [9.6, 27.6, 4, 26.6], [2.2, 24.4, 3.4, 22]], C.blueLight, 1.7);  // cuff
+    ctx.restore();
+  }
+  /* a note on its way out of his beak. kind 0 a quaver, 1 a beamed pair, 2 a semiquaver */
+  function drawNote(ctx, n) {
+    ctx.save(); ctx.translate(n.x, n.y); ctx.rotate(n.rot || 0); ctx.scale(n.size, n.size); ctx.globalAlpha = Math.max(0, Math.min(1, n.alpha)); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    const col = C[n.color] || C.blue, heads = n.kind === 1 ? [-5, 4.5] : [-1.5], stems = () => { ctx.beginPath(); for (const h of heads) { ctx.moveTo(h + 3, -0.6); ctx.lineTo(h + 3, -12); } if (n.kind === 1) { ctx.moveTo(-2, -12); ctx.lineTo(7.5, -12); ctx.moveTo(-2, -10.6); ctx.lineTo(7.5, -10.6); } else { ctx.moveTo(1.5, -12); ctx.quadraticCurveTo(2.6, -8.6, 6, -7.2); if (n.kind === 2) { ctx.moveTo(1.5, -8.4); ctx.quadraticCurveTo(2.6, -5.2, 6, -3.8); } } };
+    const blobs = (g) => { for (const h of heads) { ctx.beginPath(); ctx.ellipse(h, 0, 3.7 + g, 2.9 + g, -0.35, 0, Math.PI * 2); ctx.fill(); } };
+    ctx.strokeStyle = ctx.fillStyle = C.line; ctx.lineWidth = 4.9; stems(); ctx.stroke(); blobs(1.6); ctx.strokeStyle = ctx.fillStyle = col; ctx.lineWidth = 2; stems(); ctx.stroke(); blobs(0);
+    ctx.restore();
+  }
   function drawPuff(ctx, x, y, r, alpha) { ctx.save(); ctx.globalAlpha = Math.max(0, alpha); ellipse(ctx, x, y, r, r * 0.8, 'rgba(235,240,250,0.9)', null); ctx.restore(); }
 
-  return { PHASES, target, ease, energy, drawBird, drawBirdDepth, drawPerch, drawNest, drawPaper, drawFeather, drawGlint, drawPuff, colors: C };
+  return { PHASES, target, ease, energy, drawBird, drawBirdDepth, drawPerch, drawNest, drawPaper, drawFeather, drawGlint, drawPuff, drawHand, drawNote, colors: C };
 });

@@ -220,7 +220,7 @@ let panel = null;
 const canAutostart = () => process.platform === 'win32' && !IS_STORE;
 function panelState() {
   const g = (k) => settings.get(k), sum = engineStats.summary || {};
-  return { on: { carry: !!g('carry'), sets: !!g('sets'), talk: !!g('talk') && canTalk(), semantic: !!g('semantic'), autoMode: !!g('autoMode'), live: live.on, searchLog: !!g('searchLog'), autostart: canAutostart() && app.getLoginItemSettings().openAtLogin },
+  return { on: { carry: !!g('carry'), sets: !!g('sets'), hum: !!g('hum'), talk: !!g('talk') && canTalk(), semantic: !!g('semantic'), autoMode: !!g('autoMode'), live: live.on, searchLog: !!g('searchLog'), autostart: canAutostart() && app.getLoginItemSettings().openAtLogin },
     pace: g('pace'), key: keyName(g('listenKey')), can: { talk: canTalk(), autostart: canAutostart() }, folders: g('roots').map((r) => path.basename(r) || r), kept: sum.kept || 0, total: sum.total || 0, uninvited: sum.uninvited || null, version: app.getVersion() };
 }
 function pushPanel() { if (panel && !panel.isDestroyed()) panel.webContents.send('gofer:panel', panelState()); }
@@ -238,7 +238,7 @@ function setFeature(key, on) {
   if (key === 'live') setLive(!!on);
   else if (key === 'autostart') { if (canAutostart()) app.setLoginItemSettings({ openAtLogin: !!on }); }
   else if (key === 'pace') { if (['quick', 'moderate', 'gliding'].includes(on)) settings.set('pace', on); }
-  else if (['carry', 'sets', 'talk', 'semantic', 'autoMode', 'searchLog'].includes(key)) {
+  else if (['carry', 'sets', 'hum', 'talk', 'semantic', 'autoMode', 'searchLog'].includes(key)) {
     if (key === 'talk' && on && !canTalk()) return;
     settings.set(key, !!on);
     if (key === 'semantic') engine.call('setSemantic', { on: !!on }).catch(() => {});
@@ -297,7 +297,7 @@ async function chooseFolders() {
   settings.set('roots', res.filePaths);
   engine.call('setRoots', { roots: res.filePaths }).catch(() => {});
 }
-const forHim = () => ({ holdMin: settings.get('holdMin'), presentTimeoutSec: settings.get('presentTimeoutSec'), eyelineFrac: settings.get('eyelineFrac'), pace: settings.get('pace'), carry: !!settings.get('carry'), sets: !!settings.get('sets'), talk: !!settings.get('talk') && canTalk(), key: keyName(settings.get('listenKey')) });
+const forHim = () => ({ holdMin: settings.get('holdMin'), presentTimeoutSec: settings.get('presentTimeoutSec'), eyelineFrac: settings.get('eyelineFrac'), pace: settings.get('pace'), carry: !!settings.get('carry'), sets: !!settings.get('sets'), hum: !!settings.get('hum'), talk: !!settings.get('talk') && canTalk(), key: keyName(settings.get('listenKey')) });
 function pushSettings() { send('settings', forHim()); }
 
 // ---------- context → engine ----------
@@ -648,6 +648,14 @@ async function smokeTest() {
   await sleepNow(); send('listen', {}); await sleep(200); const called = await pose(), box = await js("!document.getElementById('ask').classList.contains('hidden')"); await shot('24-woken-by-a-call'); await sleep(1100); const after = await pose();
   log.debug('[smoke] asleep: passed over', eye, back, '| rested on', stretching, up, '| called', called, after, 'box at once', box);
   await js("document.getElementById('askInput').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))"); await sleep(1500);
+  // ---- a scratch: quick strokes up and down on him ----
+  await sleep(1500); const scr = () => js('window.__gofer.scratch()'), [bx, by] = him();
+  for (let y = by - 80; y <= by + 80; y += 8) { point(bx, y); await sleep(12); } const crossed = await scr();
+  const strokes = async (ms, at) => { const t1 = Date.now(); while (Date.now() - t1 < ms) { point(bx + 2, by + (at || 0) + Math.round(Math.sin((Date.now() - t1) / 45) * 10)); await sleep(10); } };
+  await strokes(1500); const s1 = await scr(), p1 = await pose(), cur = await js("getComputedStyle(document.getElementById('stage')).cursor"); await shot('25-scratch'); await strokes(700, -16); await shot('26-scratch-on-the-head');
+  point(300, 500); await sleep(700); const s2 = await scr(), p2 = await pose(); await sleep(5200);
+  setFeature('hum', false); await sleep(200); await strokes(1200); const s3 = await scr(); point(300, 500); await sleep(600); setFeature('hum', true); await sleep(1600);
+  log.debug('[smoke] scratch: crossing starts nothing', !crossed.on, 'scratching', s1.on, p1, 'cursor', cur, 'notes', s1.notes, 'sound', s1.sounding, '| hand gone', !s2.on, p2, '| muted', s3.on, 'notes', s3.notes, 'sound', s3.sounding, '| nothing opened', rendererMode === 'idle');
   // ---- the nest ----
   skip.length = 0; setLive(true);
   for (let i = 0; i < 3; i++) { const r = await uninvited(); if (r) toNest(r.proposal); } pushShelf(); await sleep(900); await shot('14-nest');
