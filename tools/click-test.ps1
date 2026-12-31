@@ -40,6 +40,7 @@ function Lines { if (Test-Path $log) { Get-Content $log } else { @() } }
 function Mode { $m = Lines | Select-String '\[mode\] (\w+)' | Select-Object -Last 1; if ($m) { $m.Matches[0].Groups[1].Value } else { 'idle' } }
 function Zones { $z = Lines | Select-String '\[zones\] (.*)$' | Select-Object -Last 1; if ($z) { ,($z.Matches[0].Groups[1].Value | ConvertFrom-Json) } else { $null } }
 function WaitFor($what, $test, $sec) { $t = [DateTime]::Now.AddSeconds($sec); while ([DateTime]::Now -lt $t) { if (& $test) { return $true }; Start-Sleep -Milliseconds 200 }; Write-Host "TIMEOUT waiting for $what (mode=$(Mode))"; return $false }
+function Has($test) { $zz = Zones; [bool](@($zz | Where-Object $test).Count) }
 function ClickHim { $z = Zones; $c = $z[0]; Write-Host "click him at $($c[0] + 36),$($c[1] + 36)"; [M]::Click($wa.X + $c[0] + 36, $wa.Y + $c[1] + 36) }
 function ClickCard { $z = Zones; $k = $z | Where-Object { $_[2] -gt 200 } | Select-Object -First 1; Write-Host "click card at $($k[0] + 40),$($k[1] + 30)"; [M]::Click($wa.X + $k[0] + 40, $wa.Y + $k[1] + 30) }
 $results = @()
@@ -75,7 +76,7 @@ try {
         Check "'Not this one' sends him for another" (WaitFor 'retry' { (Lines | Select-String '\[mode\] trip').Count -gt $before } 4)
         # Undo: either the next file's card offers "Go back to...", or he found nothing better and offers to bring the last
         # one back. Both are a wide, short zone with the button at its right end.
-        WaitFor 'an offer to go back' { Zones | Where-Object { $_[2] -gt 200 -and $_[3] -lt 50 } } 20 | Out-Null
+        WaitFor 'an offer to go back' { Has { $_[2] -gt 200 -and $_[3] -lt 50 } } 20 | Out-Null
         Start-Sleep 1
         $zz = Zones; $u = $zz | Where-Object { $_[2] -gt 200 -and $_[3] -lt 50 } | Select-Object -First 1
         if ($u) {
@@ -84,7 +85,7 @@ try {
           Check 'round 3b: "Go back to" returns the last file' (WaitFor 'undo' { Lines | Select-String 'undo .* \(verdict withdrawn' } 6)
           WaitFor 'card' { (Mode) -eq 'present' } 20 | Out-Null
           Start-Sleep 1
-        } else { Write-Host 'INFO no second file to go back from this run; undo click not exercised' }
+        } else { Check 'round 3b: he offers to go back' $false }
         # Round 4: a file with a picture. Hover the picture (the card opens wide), then move down to
         # "click to open" the way a hand does and click it. 0.3.2 shrank the card on the way down.
         if (Ask 'round 4 (file with a preview)' 'asteroid roguelike') {
@@ -137,7 +138,7 @@ try {
     Start-Process notepad.exe (Join-Path $root ('tests\fixtures\' + $d)); Start-Sleep 13
     # his own finds must wait to be looked at: no card until we click him
     if ((Mode) -eq 'waiting') {
-      Start-Sleep 2; Check 'round 5: his own find waits, no card opens by itself' ((Mode) -eq 'waiting' -and -not (Zones | Where-Object { $_[2] -gt 200 }))
+      Start-Sleep 2; Check 'round 5: his own find waits, no card opens by itself' ((Mode) -eq 'waiting' -and -not (Has { $_[2] -gt 200 }))
       ClickHim; Check 'round 5: clicking him shows it' (WaitFor 'card' { (Mode) -eq 'present' } 4); Start-Sleep 1
     }
     # wave the card off (click him, Esc the box) so he keeps following

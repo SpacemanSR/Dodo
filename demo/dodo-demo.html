@@ -410,7 +410,7 @@ body { background: linear-gradient(160deg, var(--wall-a), var(--wall-b) 55%, var
     blue: '#2E72E8', blueDark: '#1D52B4', blueLight: '#8DB8FF',
     red: '#E8412F', redDark: '#B62B1D',
     yellow: '#FDC41F', yellowDark: '#DE9C06', yellowLight: '#FFE38A',
-    white: '#FFFFFF', face: '#FFF4DF', eye: '#FFFFFF', pupil: '#17233F', mouth: '#8A5A00',
+    white: '#FFFFFF', face: '#FFF4DF', eye: '#FFFFFF', membrane: 'rgba(196,214,240,0.86)', membraneEdge: '#F4F8FF', lid: '#F1DDB8', pupil: '#17233F', mouth: '#8A5A00',
     paper: '#FFFFFF', paperLine: '#AEB8CB', paperEdge: '#5E6B86', paperFold: '#E3E9F4',
     perch: '#F7F9FD', perchEdge: '#17233F', straw: '#E9C77B', strawDark: '#A97F33',
     live: '#2FBF71', shadow: 'rgba(10,20,45,0.20)'
@@ -560,6 +560,29 @@ body { background: linear-gradient(160deg, var(--wall-a), var(--wall-b) 55%, var
   /* how much is still moving, so the host can draw less often once he's settled */
   function energy(rig) { let e = 0; if (rig && rig.v) for (const k of ['drop', 'hop', 'hx', 'hy', 'tail', 'tilt', 'lift', 'shake', 'flat']) e += Math.abs(rig.v[k]) * (k === 'tail' || k === 'tilt' || k === 'lift' ? 12 : 1); return e; }
 
+  /* A bird's eye. He blinks with the third eyelid: a pale, half-clear membrane that flicks sideways from the corner by the
+     beak to the back of the eye and home again, with the pupil still showing through. The ordinary lid is for resting and
+     sleeping, and it closes the way most birds' do: the lower one rises.
+     o: { lid 0..1 lower lid, blink 0..1 membrane, px,py pupil, pr its size, dir: which side the beak is on } */
+  function eye(ctx, x, y, rx, ry, o) {
+    ctx.save(); ctx.translate(x, y);
+    ellipse(ctx, 0, 0, rx, ry, C.eye, null);
+    ctx.save(); ctx.beginPath(); ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2); ctx.clip();
+    ellipse(ctx, o.px, o.py, o.pr, o.pr * 1.13, C.pupil, null);
+    ellipse(ctx, o.px + 0.8, o.py - 1.2, 0.9, 0.9, '#fff', null);
+    if (o.blink > 0.01) { // its leading edge is curved and a little brighter
+      const e = o.dir * (rx - o.blink * rx * 2.15), far = o.dir * rx * 1.3, bow = -o.dir * rx * 0.45;
+      path(ctx, [[far, -ry * 1.2], [e, -ry * 1.2], [e + bow, 0, e, ry * 1.2], [far, ry * 1.2]], true); ctx.fillStyle = C.membrane; ctx.fill();
+      ctx.beginPath(); ctx.moveTo(e, -ry * 1.2); ctx.quadraticCurveTo(e + bow, 0, e, ry * 1.2); ctx.strokeStyle = C.membraneEdge; ctx.lineWidth = 1.1; ctx.stroke();
+    }
+    if (o.lid > 0.02) { const top = ry - Math.min(1, o.lid) * ry * 1.72; // rises, and stops just short of the top
+      path(ctx, [[-rx * 1.2, ry * 1.3], [-rx * 1.2, top + ry * 0.35], [0, top - ry * 0.35, rx * 1.2, top + ry * 0.35], [rx * 1.2, ry * 1.3]], true); ctx.fillStyle = C.lid; ctx.fill();
+      ctx.beginPath(); ctx.moveTo(-rx * 1.2, top + ry * 0.35); ctx.quadraticCurveTo(0, top - ry * 0.35, rx * 1.2, top + ry * 0.35); ctx.strokeStyle = C.line; ctx.lineWidth = o.lid > 0.6 ? 1.7 : 1.1; ctx.stroke(); }
+    ctx.restore();
+    ellipse(ctx, 0, 0, rx, ry, null, C.line, 1.7);
+    ctx.restore();
+  }
+
   const BEAK = [[14.5, -49], [23, -50.5, 28, -48], [38, -50, 40.5, -41.5], [42, -35, 37.5, -29.5], [35.5, -34.5, 31, -37], [22, -39.5, 14.5, -39]];
   /* p: { facing:+1|-1, rig (from ease) or pose (a phase name, for stills), pt, flap, carrying, blink:0..1, squash, lookDir:-1..1, t } */
   function drawBird(ctx, p) {
@@ -568,7 +591,7 @@ body { background: linear-gradient(160deg, var(--wall-a), var(--wall-b) 55%, var
     const hx = r.hx, hy = r.hy, out = r.spread > 0.35, air = r.air > 0.5, flat = clamp(r.flat, 0, 1), grow = 0.55 + 0.45 * Math.min(1, r.spread), v = r.v || {};
     // squash and stretch, keeping his volume: down as he compresses, long as he springs
     const sq = squash * (1 - clamp(r.drop, -3, 10) * 0.008 * (1 - flat * 0.4) + clamp((v.hop || 0) * 0.0014 - (v.drop || 0) * 0.0011, -0.13, 0.13));
-    const lid = Math.min(1, Math.max(p.blink || 0, r.lid)), look = Math.max(-1, Math.min(1, (p.lookDir || 0) + r.look));
+    const look = Math.max(-1, Math.min(1, (p.lookDir || 0) + r.look));
 
     ctx.save();
     ctx.scale(facing * (2 - sq), sq);
@@ -612,13 +635,8 @@ body { background: linear-gradient(160deg, var(--wall-a), var(--wall-b) 55%, var
     const ex = 10.5, ey = -47;
     ctx.strokeStyle = C.line; ctx.lineCap = 'round';
     if (r.smile > 0.5) { ctx.lineWidth = 2.2; ctx.beginPath(); ctx.arc(ex, ey + 1.5, 3.6, Math.PI * 1.08, Math.PI * 1.92); ctx.stroke(); }
-    else if (lid > 0.92) { ctx.lineWidth = 2.2; ctx.beginPath(); ctx.arc(ex, ey - 0.8, 3.6, Math.PI * 0.12, Math.PI * 0.88); ctx.stroke(); }
     else {
-      ctx.save(); ctx.translate(ex, ey); ctx.scale(1, Math.max(0.12, 1 - lid));
-      ellipse(ctx, 0, 0, 4.4, 4.8, C.eye, C.line, 1.7);
-      ellipse(ctx, 0.8 + look * 1.4, r.gaze, 2.4, 2.7, C.pupil, null);
-      ellipse(ctx, 1.6 + look * 1.4, r.gaze - 1.2, 0.9, 0.9, '#fff', null);
-      ctx.restore();
+      eye(ctx, ex, ey, 4.4, 4.8, { lid: r.lid, blink: p.blink || 0, px: 0.8 + look * 1.4, py: r.gaze, pr: 2.4, dir: 1 });
       if (r.brow > 0.4) { ctx.lineWidth = 1.8; ctx.beginPath(); ctx.moveTo(ex - 5, ey - 6); ctx.lineTo(ex + 3.5, ey - 7.6); ctx.stroke(); }
     }
     ctx.restore();
@@ -667,7 +685,7 @@ body { background: linear-gradient(160deg, var(--wall-a), var(--wall-b) 55%, var
     else {
       ctx.save(); ctx.beginPath(); ctx.ellipse(0, -44, 10.4, 10.4, 0, 0, Math.PI * 2); ctx.clip(); ellipse(ctx, 0, -40, 9.5, 9, C.face, null); ctx.restore();
       if (p.carrying) drawPaper(ctx, 0, -30, Math.sin((p.flap || 0) * 0.5) * 0.09, 1);
-      for (const d of [-1, 1]) { ctx.save(); ctx.translate(d * 6.4, -47); ctx.scale(1, Math.max(0.1, 1 - (p.blink || 0))); ellipse(ctx, 0, 0, 3.9, 4.4, C.eye, C.line, 1.7); ellipse(ctx, -d * 0.8, 0.6, 2.1, 2.4, C.pupil, null); ellipse(ctx, -d * 0.8 + 0.8, -0.5, 0.8, 0.8, '#fff', null); ctx.restore(); }
+      for (const d of [-1, 1]) eye(ctx, d * 6.4, -47, 3.9, 4.4, { lid: 0, blink: p.blink || 0, px: -d * 0.8, py: 0.6, pr: 2.1, dir: -d });
       // the beak, foreshortened: the bulb comes first
       const bk = [[0, -46.5], [6.5, -46, 7.5, -38], [7.5, -32, 0, -27.5], [-7.5, -32, -7.5, -38], [-6.5, -46, 0, -46.5]];
       path(ctx, bk, true); ctx.fillStyle = C.yellow; ctx.fill();
@@ -920,6 +938,7 @@ body { background: linear-gradient(160deg, var(--wall-a), var(--wall-b) 55%, var
   function setPose(name) {
     clearTimeout(poseTimer); poseTimer = null; const ph = CR.PHASES[name];
     if (c.pose !== name || ph.once) { c.pose = name; c.poseAt = performance.now(); }
+    if (['peer', 'perk', 'getup', 'land', 'offer', 'okay', 'shrug', 'listen'].includes(name)) setTimeout(() => blink(), 60); // a turn of the head brings a blink with it
     if (ph.once && ph.next) poseTimer = setTimeout(() => { if (c.pose === name) setPose(ph.next); }, ph.once);
   }
   const onBelly = () => ['rest', 'doze', 'peer', 'preen', 'ruffle', 'lay', 'perk', 'read'].includes(c.pose);
@@ -939,8 +958,12 @@ body { background: linear-gradient(160deg, var(--wall-a), var(--wall-b) 55%, var
   })();
 
   // ---------- blinking / looking ----------
-  async function blinkLoop() { while (true) { await wait(2500 + Math.random() * 3500); if (mode === 'idle' || mode === 'waiting' || mode === 'present') { await tween(c, { blink: 1 }, 95, ease.inOut); await tween(c, { blink: 0 }, 150, ease.out); } } }
-  blinkLoop();
+  /* Like a bird: a quick sideways flick of the third eyelid, at uneven intervals, quite often twice in a row, and nearly
+     always when the head moves (birds hide the smear of a turn behind a blink). */
+  let blinking = false;
+  async function blink() { if (blinking || c.pose === 'doze' || c.pose === 'happy') return; blinking = true; await tween(c, { blink: 1 }, 70, ease.out); await wait(25); await tween(c, { blink: 0 }, 95, ease.inOut); blinking = false; }
+  async function blinks(n) { for (let i = 0; i < n; i++) { if (i) await wait(80 + Math.random() * 70); await blink(); } }
+  (async function blinkLoop() { for (;;) { await wait(1400 + Math.pow(Math.random(), 1.6) * 6200); if (c.visible) await blinks(Math.random() < 0.35 ? 2 : 1); } })();
 
   // ---------- the trip ----------
   /* He leaves from his perch, flies into the screen, is gone for exactly as long as the search takes (with a short
@@ -965,7 +988,7 @@ body { background: linear-gradient(160deg, var(--wall-a), var(--wall-b) 55%, var
     const fetchP = (o.recall ? bridge.recall(o.recall.id).then((p) => (p && !p.gone ? { found: true, proposal: p } : { found: false, gone: true }))
       : bridge.fetch({ mode: tripMode, task: task || null, exclude: trip.excludes, invited })).catch((e) => ({ found: false, error: String(e) }));
 
-    c.lookDir = 0; c.blink = 0; c.facing = -1; stir();
+    c.lookDir = 0; c.facing = -1; stir();
     if (o.recall) { setPose('oops'); await wait(CR.PHASES.oops.once); } // a double take, then straight back out
     setPose('crouch'); await wait(P.crouch); c.carrying = false; setPose('leap');
     if (invited) shed(2);

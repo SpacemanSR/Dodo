@@ -70,7 +70,7 @@ He raises his own bar to aim for at least 60%. If the number stays low, better a
 
 ## His phases
 
-Drawn and animated in `src/renderer/creature.js` (`PHASES`). Each phase sets targets for the same few joints, and a spring on each joint carries him there: the head leads, the body follows, the tail arrives last. He winds up before he moves, squashes and stretches without changing size, and flies one unbroken curve. New phases should follow the same rules.
+Drawn and animated in `src/renderer/creature.js` (`PHASES`). Each phase sets targets for the same few joints, and a spring on each joint carries him there: the head leads, the body follows, the tail arrives last. He winds up before he moves, squashes and stretches without changing size, and flies one unbroken curve. He blinks like a bird: a third eyelid flicks sideways from the beak corner, often twice, usually as his head moves; when he sleeps, the lower lid rises. New phases should follow the same rules.
 
 | Phase | When |
 |---|---|

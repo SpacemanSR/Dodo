@@ -108,6 +108,7 @@
   function setPose(name) {
     clearTimeout(poseTimer); poseTimer = null; const ph = CR.PHASES[name];
     if (c.pose !== name || ph.once) { c.pose = name; c.poseAt = performance.now(); }
+    if (['peer', 'perk', 'getup', 'land', 'offer', 'okay', 'shrug', 'listen'].includes(name)) setTimeout(() => blink(), 60); // a turn of the head brings a blink with it
     if (ph.once && ph.next) poseTimer = setTimeout(() => { if (c.pose === name) setPose(ph.next); }, ph.once);
   }
   const onBelly = () => ['rest', 'doze', 'peer', 'preen', 'ruffle', 'lay', 'perk', 'read'].includes(c.pose);
@@ -127,8 +128,12 @@
   })();
 
   // ---------- blinking / looking ----------
-  async function blinkLoop() { while (true) { await wait(2500 + Math.random() * 3500); if (mode === 'idle' || mode === 'waiting' || mode === 'present') { await tween(c, { blink: 1 }, 95, ease.inOut); await tween(c, { blink: 0 }, 150, ease.out); } } }
-  blinkLoop();
+  /* Like a bird: a quick sideways flick of the third eyelid, at uneven intervals, quite often twice in a row, and nearly
+     always when the head moves (birds hide the smear of a turn behind a blink). */
+  let blinking = false;
+  async function blink() { if (blinking || c.pose === 'doze' || c.pose === 'happy') return; blinking = true; await tween(c, { blink: 1 }, 70, ease.out); await wait(25); await tween(c, { blink: 0 }, 95, ease.inOut); blinking = false; }
+  async function blinks(n) { for (let i = 0; i < n; i++) { if (i) await wait(80 + Math.random() * 70); await blink(); } }
+  (async function blinkLoop() { for (;;) { await wait(1400 + Math.pow(Math.random(), 1.6) * 6200); if (c.visible) await blinks(Math.random() < 0.35 ? 2 : 1); } })();
 
   // ---------- the trip ----------
   /* He leaves from his perch, flies into the screen, is gone for exactly as long as the search takes (with a short
@@ -153,7 +158,7 @@
     const fetchP = (o.recall ? bridge.recall(o.recall.id).then((p) => (p && !p.gone ? { found: true, proposal: p } : { found: false, gone: true }))
       : bridge.fetch({ mode: tripMode, task: task || null, exclude: trip.excludes, invited })).catch((e) => ({ found: false, error: String(e) }));
 
-    c.lookDir = 0; c.blink = 0; c.facing = -1; stir();
+    c.lookDir = 0; c.facing = -1; stir();
     if (o.recall) { setPose('oops'); await wait(CR.PHASES.oops.once); } // a double take, then straight back out
     setPose('crouch'); await wait(P.crouch); c.carrying = false; setPose('leap');
     if (invited) shed(2);
