@@ -26,6 +26,7 @@ contextBridge.exposeInMainWorld('gofer', {
   panelDo: (what, arg) => ipcRenderer.send('gofer:panel-do', what, arg),
   panelKey: (a) => ipcRenderer.invoke('gofer:panel-key', a),
   left: () => ipcRenderer.send('gofer:left'),
+  pong: () => ipcRenderer.send('gofer:pong'),
   recall: (id) => ipcRenderer.invoke('gofer:recall', id),
   past: (name) => ipcRenderer.send('gofer:past', name || null),
   shelfTake: (id) => ipcRenderer.invoke('gofer:shelf-take', id),

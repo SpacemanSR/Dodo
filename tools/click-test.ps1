@@ -277,13 +277,14 @@ Add-Type -MemberDefinition '[DllImport("user32.dll")] public static extern bool 
 $f = New-Object System.Windows.Forms.Form; $f.Text = 'A film'; $f.FormBorderStyle = 'None'; $f.StartPosition = 'Manual'; $f.BackColor = [System.Drawing.Color]::Black; $f.Bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
 $f.Add_Shown({ $f.Activate() }); [System.Windows.Forms.Application]::Run($f)
 '@ | Set-Content -Encoding UTF8 $film
+  [M]::SetCursorPos(300, 500) | Out-Null; [M]::Nudge()   # a pointer resting on him counts as looking at him, and then he stays
   $movie = Start-Process powershell.exe -ArgumentList '-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', $film -PassThru
   $ok = WaitFor 'him to leave' { (Outs 'left') -ge 1 -and -not (HisWindow) } 20; Start-Sleep 1; Snap 'full-screen'
   Check 'round 12: something goes full screen and he is gone' $ok
   if ($ok) {
     [System.Windows.Forms.SendKeys]::SendWait('^%b')
     Check 'round 12: his shortcut still calls him' ((WaitFor 'called in' { (Outs 'called in') -ge 1 -and (Mode) -eq 'ask' } 6) -and (HisWindow)); Start-Sleep 1; Snap 'called-in'
-    [System.Windows.Forms.SendKeys]::SendWait('{ESC}')
+    [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); WaitFor 'the box to close' { (Mode) -eq 'idle' } 5 | Out-Null
     Check 'round 12: and then he leaves again' (WaitFor 'him to leave again' { (Outs 'left') -ge 2 -and -not (HisWindow) } 10)
   }
   Stop-Process -Id $movie.Id -Force -ErrorAction SilentlyContinue
@@ -305,6 +306,7 @@ $f.Add_Shown({ $f.Activate() }); [System.Windows.Forms.Application]::Run($f)
   Stop-Process -Id $holder.Id -Force -ErrorAction SilentlyContinue
   Check 'round 13: once it is free he takes it by himself' (WaitFor 'the shortcut' { Lines | Select-String 'listenKey works again' } 75)
   [System.Windows.Forms.SendKeys]::SendWait('^%j'); Check 'round 13: and it calls him' (WaitFor 'task box' { (Mode) -eq 'ask' } 5)
+  Check 'all through this, his window never fell over or raised a false alarm' (-not (Lines | Select-String 'overlay stopped answering|renderer gone|engine exited'))
 } finally {
   if ($movie) { Stop-Process -Id $movie.Id -Force -ErrorAction SilentlyContinue }; if ($holder) { Stop-Process -Id $holder.Id -Force -ErrorAction SilentlyContinue }; Remove-Item $film, "$env:TEMP\dodo-holder.txt" -ErrorAction SilentlyContinue
   Lines | Select-String -NotMatch '\[zones\]' | Select-Object -Last 40 | ForEach-Object { Write-Host "  log: $_" }
@@ -314,5 +316,5 @@ $f.Add_Shown({ $f.Activate() }); [System.Windows.Forms.Application]::Run($f)
   Get-Process electron, Dodo -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 }
 $failed = $results | Where-Object { -not $_.Pass }
-if ($failed -or $results.Count -lt 42) { Write-Host "click test failed"; exit 1 }
+if ($failed -or $results.Count -lt 43) { Write-Host "click test failed"; exit 1 }
 Write-Host "click test passed"

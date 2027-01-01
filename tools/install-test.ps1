@@ -81,11 +81,11 @@ try {
   $p = Get-ChildItem $unz -Recurse -Filter 'Dodo.exe' | Select-Object -First 1; Start-Process $p.FullName
   Check 'the portable copy opens and reads the documents, with nothing installed' ((WaitFor 'portable start' { (Starts) -ge 1 } 60) -and (WaitFor 'portable scan' { Said 'scan done: [1-9]\d* docs' } 90))
 
-  Check 'nothing went wrong along the way' (-not (Said 'boot failed|init failed|engine exited|updater unavailable'))
+  Check 'nothing went wrong along the way' (-not (Said 'boot failed|init failed|engine exited|updater unavailable|overlay stopped answering|renderer gone'))
 
   # 5. The update. Only the address he asks is changed: the old version, its updater and this build's files are the real ones.
   $version = (Get-Content (Join-Path $root 'package.json') -Raw | ConvertFrom-Json).version; $old = $null
-  try { $old = Invoke-RestMethod 'https://api.github.com/repos/SpacemanSR/Dodo/releases?per_page=10' -Headers $(if ($env:GH_TOKEN) { @{ Authorization = "Bearer $env:GH_TOKEN" } } else { @{} }) | Where-Object { $_.tag_name -ne "v$version" -and $_.tag_name -match '^v0\.5|^v0\.[6-9]|^v[1-9]' } | Select-Object -First 1 } catch { Write-Host "  could not list the releases: $_" }
+  try { $old = (Invoke-RestMethod 'https://api.github.com/repos/SpacemanSR/Dodo/releases?per_page=10' -Headers $(if ($env:GH_TOKEN) { @{ Authorization = "Bearer $env:GH_TOKEN" } } else { @{} })) | ForEach-Object { $_ } | Where-Object { $_.tag_name -ne "v$version" -and $_.tag_name -match '^v0\.5|^v0\.[6-9]|^v[1-9]' } | Select-Object -First 1 } catch { Write-Host "  could not list the releases: $_" }
   if ($old) {
     Write-Host "5. update $($old.tag_name) to v$version"
     StopHim; Remove-Item $data -Recurse -Force -ErrorAction SilentlyContinue

@@ -61,7 +61,7 @@ Living on your screen means knowing when to leave it.
 ## When he gets it wrong
 
 - **The runners-up are on the card.** He ranked them before he left, so if the file in his beak isn't it, the next three are one click away. Taking one teaches him two things: that one was right, and the first one wasn't. Leaving them alone teaches him nothing. Files he brings on his own idea come without a list.
-- **If he falls over, he gets up.** When his window crashes he opens a new one and says so. When his search crashes, it starts again and your question is asked once more. A file that brings him down twice is never opened again; he goes by its name.
+- **If he falls over, he gets up.** When his window crashes, or stops answering for twenty seconds, he opens a new one and says so. When his search crashes, it starts again and your question is asked once more. A file that brings him down twice is never opened again; he goes by its name.
 - **If another program has his shortcut, he says so once,** offers to change it, and tries again every minute in case it's free.
 
 ## A scratch

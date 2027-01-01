@@ -31,7 +31,7 @@ cmdArgs.push('--use-fake-device-for-media-stream', '--use-file-for-fake-audio-ca
 // …and Chromium keeps a list of every address it asks for
 const netLog = path.join(work, 'net.json'); cmdArgs.push('--log-net-log=' + netLog);
 const child = spawn(cmd, cmdArgs, { env, stdio: 'ignore' });
-const timer = setTimeout(() => { console.error('timed out after 360 s'); child.kill(); }, 360000);
+const timer = setTimeout(() => { console.error('timed out after 450 s'); child.kill(); }, 450000);
 
 child.on('exit', (code) => {
   clearTimeout(timer);
@@ -42,7 +42,7 @@ child.on('exit', (code) => {
   const grab = (re) => lines.filter((l) => re.test(l)).map((l) => l.slice(25));
   console.log('\n--- what happened ---');
   grab(/engine init|scan done|embedder|context helper|\[ctx\]|fetch task|presenting after|\[smoke\] (stats|talk)|openedAfter|failed|error/i).slice(0, 50).forEach((l) => console.log('  ' + l));
-  grab(/\[smoke\] (this PC|runners|full screen|step out|shortcut|folders|crash|search crash|copied|report|everyday|js error|panel js)|main un|renderer gone|overlay frozen|engine exited|\[out\]|\[full\]/).forEach((l) => console.log('  ' + l.slice(0, 600)));
+  grab(/\[smoke\] (this PC|runners|full screen|step out|shortcut|folders|crash|freeze|search crash|copied|report|everyday|js error|panel js)|main un|renderer gone|overlay stopped|engine exited|\[out\]|\[full\]/).forEach((l) => console.log('  ' + l.slice(0, 600)));
   const saw = (re) => re.test(log);
   const net = fs.existsSync(netLog) ? fs.readFileSync(netLog, 'utf8') : null, asked = net == null ? null : [...new Set((net.match(/"url":"[^"]+"/g) || []).map((x) => x.slice(7, -1)))].filter((u) => /^(https?|wss?):/.test(u));
   const strays = asked && asked.filter((u) => !/^https:\/\/(api\.)?github\.com\//.test(u)); if (asked) console.log('  addresses asked for: ' + (asked.join(', ') || 'none'));
@@ -87,6 +87,7 @@ child.on('exit', (code) => {
     ['folders: counted, left alone, and allowed back', saw(/folders: counted \d+ fewer after true brings nothing from it true listed Games explains true logs cleared true all back true/)],
     ['what you last copied reaches him as a hint', saw(/copied: he sees it true/)],
     ['his window crashes: a new one opens by itself and works', saw(/crash: a new window true says "Sorry, I fell off my perch.*" and works true/)],
+    ['his window freezes: he notices within half a minute, gets up, and never raises a false alarm', saw(/freeze: noticed true after (1\d|2\d|3[0-5]) s, and he works again true \| never a false alarm true/)],
     ['his search crashes: your question survives, and the file that did it stays closed', saw(/search crash: the question survived true .* left closed true searching again true/)],
     ['the problem report has the crashes and no names', saw(/report: has the crashes true the version true no file names true no folders true in the menu true not taken for your work true/)]
   ];

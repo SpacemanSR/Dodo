@@ -130,12 +130,24 @@ function createOverlay() {
   win.on('session-end', () => { app.isQuitting = true; tidyExit(); }); // Windows is shutting down: nothing that stops now has crashed
   win.webContents.on('console-message', (ev) => { if (ev.level === 'error') health.note('His window had a problem', ev.message + (ev.lineNumber ? ' (line ' + ev.lineNumber + ')' : '')); if (ev.level === 'error' || ev.level === 'warning' || process.env.GOFER_DEBUG) log.debug('[renderer]', ev.level, ev.message); });
   win.webContents.on('render-process-gone', (_e, d) => { log.debug('renderer gone', d.reason); overlayFell(w, d.reason + ', code ' + d.exitCode); });
-  let stuck = null; // frozen for ten seconds counts as fallen: end it, and he comes back the same way
-  win.on('unresponsive', () => { clearTimeout(stuck); stuck = setTimeout(() => { if (win === w) { log.debug('overlay frozen'); try { w.webContents.forcefullyCrashRenderer(); } catch (e) {} } }, 10000); });
-  win.on('responsive', () => clearTimeout(stuck));
+  watch.loaded = false; watch.asked = 0; win.webContents.on('did-finish-load', () => { if (win === w) watch.loaded = true; });
   if (process.env.GOFER_SMOKE && !smoking) win.webContents.once('did-finish-load', () => { smoking = true; smokeTest(); });
 }
 let smoking = false;
+/* Windows doesn't always say when a window's process has died (ending one by force on Windows raised no event at all in
+   testing), and never says when it is merely stuck. So every few seconds he is asked "still there?". A message gets
+   through even when timers are slowed down in a hidden window, so a healthy window always answers; twenty seconds
+   of silence and it is treated as fallen. If this PC slept, or the whole app was held up (a long drag does that), the
+   count starts again rather than blaming him. */
+const watch = { loaded: false, asked: 0, ticked: Date.now() };
+ipcMain.on('gofer:pong', (e) => { if (win && !win.isDestroyed() && e.sender === win.webContents) watch.asked = 0; });
+function watchdog() {
+  const now = Date.now(), heldUp = now - watch.ticked > 15000; watch.ticked = now;
+  if (!win || win.isDestroyed() || app.isQuitting || !watch.loaded || process.env.GOFER_NO_WATCHDOG) { watch.asked = 0; return; }
+  if (heldUp) watch.asked = 0;
+  if (watch.asked && now - watch.asked > 20000) { const w = win; log.debug('overlay stopped answering'); try { process.kill(w.webContents.getOSProcessId()); } catch (e) { /* already gone */ } overlayFell(w, 'stopped answering'); return; }
+  if (!watch.asked) watch.asked = now; send('ping', {});
+}
 /* His window crashed. It used to leave an empty screen until you quit and reopened him; now he gets a new one, says so,
    and picks up where he was. If it keeps happening he stops trying and tells you, because then something is really wrong. */
 let overlayFalls = [];
@@ -900,8 +912,11 @@ async function smokeEveryday({ shot, sleep, until, point, him, press, panelShot 
   log.debug('[smoke] folders: counted', c0, 'fewer after', c1 < c0, 'brings nothing from it', gone, 'listed', shownNever, 'explains', /never to look/.test(note), 'logs cleared', wiped, 'all back', count() === c0);
   nativeTheme.themeSource = 'dark'; await sleep(300); await pjs("document.getElementById('shortcuts').scrollIntoView()"); await sleep(200); await panelShot('50-panel-dark-lower'); nativeTheme.themeSource = 'system'; panel.close(); await sleep(400);
   // his window crashes
-  log.debug('[smoke] crashing his window'); const old = win; old.webContents.forcefullyCrashRenderer(); const reborn = await wait(() => win && win !== old && win.isVisible(), 6000); await sleep(1700); const sorry = await js("document.getElementById('status').textContent"); await shot('51-fell-off'); const works = await ask('market budget'), which = await name(); await esc(); await until('idle', 60);
+  log.debug('[smoke] ending his window, as Task Manager or a crash would'); const old = win; process.kill(old.webContents.getOSProcessId()); const reborn = await wait(() => win && win !== old && win.isVisible(), 6000); await sleep(1700); const sorry = await js("document.getElementById('status').textContent"); await shot('51-fell-off'); const works = await ask('market budget'), which = await name(); await esc(); await until('idle', 60);
   log.debug('[smoke] crash: a new window', reborn, 'says', JSON.stringify(sorry), 'and works', works && which === 'market_budget.xlsx');
+  // his window freezes: nothing announces that, so the watchdog has to notice
+  const stuck = win, t0 = Date.now(); stuck.webContents.executeJavaScript('for (;;) {}').catch(() => {}); const thawed = await wait(() => win && win !== stuck && win.isVisible(), 45000), took = Math.round((Date.now() - t0) / 1000); await sleep(2500);
+  const works2 = await ask('market budget'); await esc(); await until('idle', 60); log.debug('[smoke] freeze: noticed', thawed, 'after', took, 's, and he works again', works2, '| never a false alarm', health.events.filter((e) => /window/.test(e.what)).reduce((n, e) => n + (e.times || 1), 0) === 2);
   // his search crashes while I'm asking, and again over one file
   const pid = engine.child.pid; await sleep(300); process.kill(pid); await sleep(80); const through = await ask('riverfest run of show'), brought = await name(); await esc(); await until('idle', 60);
   const poison = path.join(docs, 'Projects', 'podcast_prep_notes.txt'); const fall = async () => { const was = engine.child; engine.reading = poison; was.kill(); await wait(() => engine.child && engine.child !== was && engine.child.pid, 8000); await sleep(400); }; await fall(); const once = settings.get('nameOnly').length; await fall(); const r2 = await engine.call('search', { mode: 'task', task: 'market budget' });
@@ -988,7 +1003,7 @@ app.whenReady().then(async () => {
     screen.on('display-added', relayout);
     screen.on('display-removed', relayout);
 
-    setInterval(autoCheck, 4000); setInterval(presence, 500);
+    setInterval(autoCheck, 4000); setInterval(presence, 500); setInterval(watchdog, 5000);
     setInterval(() => { if (live.on) liveCheck(); }, 1500);
     if (process.env.GOFER_LIVE) setTimeout(() => setLive(true), 1500);
     // B for bird: he gets up and listens; press it again to send him off with what you typed

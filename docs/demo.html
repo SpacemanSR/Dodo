@@ -1749,6 +1749,7 @@ body { background: linear-gradient(160deg, var(--wall-a), var(--wall-b) 55%, var
     showCard(p, p.reason, previewP); syncInteractive();
   }
   bridge.on('resize', () => resize());
+  bridge.on('ping', () => { if (bridge.pong) bridge.pong(); }); // "still there?" "still here." (main.js, the watchdog)
   bridge.on('undo', () => undo());
   bridge.on('listen', () => listenKey());
   function tools(s) { for (const k in can) if (s[k] != null) can[k] = !!s[k]; if (s.key) keyName = s.key; el.card.classList.toggle('can-carry', can.carry); el.cardHow.title = 'Right-click to show it in its folder'; el.cardHow.textContent = can.carry ? 'drag it where you need it' : 'right-click to show in folder';
