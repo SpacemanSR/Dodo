@@ -11,6 +11,10 @@
 #   Round 9: Talk: hold Ctrl+Alt+B (with key repeat, as a real hand does) while a recording plays as the microphone
 #   Round 5: live session: Ctrl+Alt+L, open documents in Notepad, he searches on his own and waits to be looked at;
 #            nest click; Ctrl+Alt+L ends it
+#   Round 11: a runner-up on the card: one click opens it instead
+#   Round 12: a real full-screen window: he leaves, comes when called, leaves again, and returns when it closes
+#   Round 13: started again with "stay out of recordings" on and his shortcut held by another program: a real screen
+#             capture doesn't show him; he says the shortcut is taken, and takes it once it's free
 # Usage: powershell -File tools/click-test.ps1 -Exe <Dodo.exe | electron.exe> [-AppArg .]
 param([Parameter(Mandatory = $true)][string]$Exe, [string]$AppArg = '')
 $ErrorActionPreference = 'Stop'
@@ -19,6 +23,8 @@ Add-Type @"
 using System; using System.Runtime.InteropServices;
 public static class M {
   [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string cls, string title);
+  [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
   [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint dx, uint dy, uint d, UIntPtr e);
   [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint f, UIntPtr e);
   public static void Nudge() { mouse_event(1, 0, 0, 0, UIntPtr.Zero); }
@@ -249,7 +255,58 @@ try {
   } else { Write-Host 'INFO nothing in the nest this run (fixtures are small); nest click not exercised' }
   [System.Windows.Forms.SendKeys]::SendWait('^%l')
   Check 'round 5: Ctrl+Alt+L ends the session' (WaitFor 'end' { (Lines | Select-String '\[live\] ended') } 5)
+  # Round 11: the runners-up.
+  Get-Process notepad -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+  Rest
+  if (Ask 'round 11 (runners-up)' 'harvest market') {
+    $o = (Zones) | Where-Object { $_[2] -gt 200 } | Select-Object -Skip 1 | Where-Object { $_[3] -gt 50 } | Select-Object -Last 1; Snap 'runners-up'
+    if ($o) { Write-Host "click the first runner-up at $($o[0] + 110),$($o[1] + 44)"; [M]::Click($wa.X + $o[0] + 110, $wa.Y + $o[1] + 44) }
+    Check 'round 11: a runner-up on the card is one click away' ($o -and (WaitFor 'runner-up' { Lines | Select-String '\[runner-up\] ' } 4)); Write-Host "  $(Lines | Select-String '\[runner-up\]|fetch task .harvest' | Select-Object -Last 2)"
+  }
+  # Round 12: full screen. First a maximized window, which must not count; then one that covers everything, as a film does.
+  function HisWindow { $h = [M]::FindWindow([NullString]::Value, 'Dodo'); $h -ne [IntPtr]::Zero -and [M]::IsWindowVisible($h) }
+  function Outs($what) { @(Lines | Select-String "\[out\] $what").Count }
+  Rest
+  Start-Process notepad.exe -WindowStyle Maximized; Start-Sleep 3
+  Check 'round 12: a maximized window does not send him away' ((HisWindow) -and (Outs 'left') -eq 0)
+  Get-Process notepad -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue; Start-Sleep 1
+  $film = Join-Path $env:TEMP 'dodo-film.ps1'
+  @'
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+Add-Type -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetProcessDPIAware();' -Name D -Namespace N; [N.D]::SetProcessDPIAware() | Out-Null
+$f = New-Object System.Windows.Forms.Form; $f.Text = 'A film'; $f.FormBorderStyle = 'None'; $f.StartPosition = 'Manual'; $f.BackColor = [System.Drawing.Color]::Black; $f.Bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+$f.Add_Shown({ $f.Activate() }); [System.Windows.Forms.Application]::Run($f)
+'@ | Set-Content -Encoding UTF8 $film
+  $movie = Start-Process powershell.exe -ArgumentList '-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', $film -PassThru
+  $ok = WaitFor 'him to leave' { (Outs 'left') -ge 1 -and -not (HisWindow) } 20; Start-Sleep 1; Snap 'full-screen'
+  Check 'round 12: something goes full screen and he is gone' $ok
+  if ($ok) {
+    [System.Windows.Forms.SendKeys]::SendWait('^%b')
+    Check 'round 12: his shortcut still calls him' ((WaitFor 'called in' { (Outs 'called in') -ge 1 -and (Mode) -eq 'ask' } 6) -and (HisWindow)); Start-Sleep 1; Snap 'called-in'
+    [System.Windows.Forms.SendKeys]::SendWait('{ESC}')
+    Check 'round 12: and then he leaves again' (WaitFor 'him to leave again' { (Outs 'left') -ge 2 -and -not (HisWindow) } 10)
+  }
+  Stop-Process -Id $movie.Id -Force -ErrorAction SilentlyContinue
+  Check 'round 12: the film ends and he is back' (WaitFor 'him to return' { (Outs 'back') -ge 1 -and (HisWindow) } 8)
+  Start-Sleep 4; ClickHim; Check 'round 12: and he still answers a click' (WaitFor 'task box' { (Mode) -eq 'ask' } 5); [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep 2
+  # Round 13: how much of his blue is in a real capture of the spot where he sits?
+  function Blue { $z = (Zones)[0]; $im = New-Object System.Drawing.Bitmap $z[2], $z[3]; $gr = [System.Drawing.Graphics]::FromImage($im); $gr.CopyFromScreen(($wa.X + $z[0]), ($wa.Y + $z[1]), 0, 0, $im.Size); $n = 0; for ($x = 0; $x -lt $im.Width; $x += 2) { for ($y = 0; $y -lt $im.Height; $y += 2) { $c = $im.GetPixel($x, $y); if ($c.B -gt 190 -and $c.R -lt 110 -and $c.G -gt 80 -and $c.G -lt 175) { $n++ } } }; $gr.Dispose(); $im.Dispose(); $n }
+  [M]::SetCursorPos(300, 500) | Out-Null; Start-Sleep 1; $seen = Blue
+  Get-Process Dodo, electron -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue; Start-Sleep 3
+  $holder = Start-Process powershell.exe -ArgumentList '-NoProfile', '-Command', "Add-Type -MemberDefinition '[DllImport(\`"user32.dll\`")] public static extern bool RegisterHotKey(System.IntPtr h, int id, uint mod, uint vk);' -Name K -Namespace N; `$r = [N.K]::RegisterHotKey([IntPtr]::Zero, 1, 3, 0x4A); Set-Content '$env:TEMP\dodo-holder.txt' `$r; while (`$true) { Start-Sleep 1 }" -PassThru -WindowStyle Hidden
+  WaitFor 'the other program' { Test-Path "$env:TEMP\dodo-holder.txt" } 20 | Out-Null; Write-Host "  another program holds Ctrl+Alt+J: $(Get-Content "$env:TEMP\dodo-holder.txt" -ErrorAction SilentlyContinue)"
+  [IO.File]::WriteAllText((Join-Path $data 'settings.json'), '{"firstRun":false,"hideCapture":true,"listenKey":"CommandOrControl+Alt+J"}')
+  $starts = @(Lines | Select-String 'Dodo starting').Count
+  $p = if ($AppArg) { Start-Process -FilePath $Exe -ArgumentList $AppArg -WorkingDirectory $root -PassThru } else { Start-Process -FilePath $Exe -PassThru }
+  WaitFor 'him to start again' { @(Lines | Select-String 'Dodo starting').Count -gt $starts -and (HisWindow) } 40 | Out-Null; Start-Sleep 5
+  Check 'round 13: another program has his shortcut, and he notices' (WaitFor 'taken' { Lines | Select-String 'listenKey is taken by another program: CommandOrControl\+Alt\+J' } 10)
+  Snap 'recorded'; $hidden = Blue; Write-Host "  blue in a screen capture: $seen before, $hidden with the switch on"
+  Check 'round 13: a screen capture shows him as usual, and not at all with the switch on' ($seen -gt 40 -and $hidden -lt 5 -and (HisWindow))
+  Stop-Process -Id $holder.Id -Force -ErrorAction SilentlyContinue
+  Check 'round 13: once it is free he takes it by himself' (WaitFor 'the shortcut' { Lines | Select-String 'listenKey works again' } 75)
+  [System.Windows.Forms.SendKeys]::SendWait('^%j'); Check 'round 13: and it calls him' (WaitFor 'task box' { (Mode) -eq 'ask' } 5)
 } finally {
+  if ($movie) { Stop-Process -Id $movie.Id -Force -ErrorAction SilentlyContinue }; if ($holder) { Stop-Process -Id $holder.Id -Force -ErrorAction SilentlyContinue }; Remove-Item $film, "$env:TEMP\dodo-holder.txt" -ErrorAction SilentlyContinue
   Lines | Select-String -NotMatch '\[zones\]' | Select-Object -Last 40 | ForEach-Object { Write-Host "  log: $_" }
   Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
   Get-Process notepad -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
@@ -257,5 +314,5 @@ try {
   Get-Process electron, Dodo -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 }
 $failed = $results | Where-Object { -not $_.Pass }
-if ($failed -or $results.Count -lt 30) { Write-Host "click test failed"; exit 1 }
+if ($failed -or $results.Count -lt 42) { Write-Host "click test failed"; exit 1 }
 Write-Host "click test passed"

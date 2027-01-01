@@ -13,7 +13,7 @@
     cardIcon: $('cardIcon'), cardName: $('cardName'), cardMeta: $('cardMeta'), cardReason: $('cardReason'),
     cardSnippet: $('cardSnippet'), cardTerms: $('cardTerms'), cardTimer: $('cardTimer'),
     cardPreview: $('cardPreview'), cardImg: $('cardImg'), cardPreviewNote: $('cardPreviewNote'), cardRetry: $('cardRetry'), cardNo: $('cardNo'), cardUndo: $('cardUndo'), shelf: $('shelf'),
-    grip: $('grip'), cardHead: $('cardHead'), cardHow: $('cardHow'), askMic: $('askMic'), askEar: $('askEar'), offer: $('offer'), offerText: $('offerText'), offerYes: $('offerYes'), offerNo: $('offerNo') };
+    grip: $('grip'), cardHead: $('cardHead'), cardHow: $('cardHow'), cardOthers: $('cardOthers'), askMic: $('askMic'), askEar: $('askEar'), offer: $('offer'), offerText: $('offerText'), offerYes: $('offerYes'), offerNo: $('offerNo') };
   let liveOn = false, shelfItems = [], nestSet = null;
   const can = { carry: false, sets: false, talk: false, hum: false }; let keyName = 'Ctrl+Alt+B'; // the tools you've switched on (settings)
 
@@ -66,7 +66,7 @@
      It is one unbroken curve: keys are places he passes through ([when 0..1, x, y, how near]; near 1 = on his perch,
      0.05 = a speck, above 1 = closer to you than the screen), taken in perspective from the vanishing point, so he
      neither stops nor corners between them. `turn` is when he swings round to the other view; `on` are cues. */
-  const SPECK = 0.05;
+  const SPECK = 0.05; let aloft = null; // the flight he's on, if any
   function flight(keys, vp, ms, o) {
     const K = keys.map(([u, x, y, n]) => ({ u, v: [(x - vp[0]) / n, (y - vp[1]) / n, Math.log(n)] })), cues = (o.on || []).slice();
     const slope = (i, j) => K[j].v.map((a, d) => (a - K[i].v[d]) / (K[j].u - K[i].u));
@@ -76,15 +76,15 @@
     return new Promise((resolve) => {
       const t0 = performance.now(); let last = t0, px = null;
       c.facing = -1; c.view = o.view;
-      tweens.add({ step(now) {
+      aloft = { step(now) {
         const u = Math.min(1, (now - t0) / ms), dt = Math.max(1, now - last) / 1000, [x, y, n] = at(u); last = now;
         // he leans into the curve, a little late
         const want = px == null ? 0 : Math.max(-0.42, Math.min(0.42, (x - px) / dt / (Math.max(n, 0.12) * 1500))); c.bank += (want - c.bank) * Math.min(1, dt * 9); px = x;
         c.x = x; c.y = y; c.scale = n; c.flap += dt * beat * (c.brake > 0.2 ? 1.25 : 1); c.brake = o.brake ? Math.max(0, Math.min(1, (u - o.brake) / 0.14)) : 0;
         if (o.turn) { const w = (u - o.turn[0]) / (o.turn[1] - o.turn[0]); if (w <= 0 || w >= 1) c.squeeze = 1; else c.squeeze = Math.max(0.12, Math.abs(Math.cos(Math.PI * w))); if (w > 0.5) c.view = o.turn[2]; }
         while (cues.length && u >= cues[0][0]) cues.shift()[1]();
-        if (u >= 1) { tweens.delete(this); c.squeeze = 1; c.bank = 0; c.brake = 0; resolve(); }
-      } });
+        if (u >= 1) { tweens.delete(this); aloft = null; c.squeeze = 1; c.bank = 0; c.brake = 0; resolve(); }
+      } }; tweens.add(aloft);
     });
   }
   const calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -213,7 +213,7 @@
     else {
       setPose('shrug');
       const more = (excludes || []).length > 0;
-      showStatus(res.error ? 'Something went wrong. Check the log.' : res.gone ? 'That file isn\u2019t there any more.' : more ? 'Nothing better than that.' : tripMode === 'set' ? 'Nothing here goes with ' + shorten(o.subject) + '.' : tripMode === 'task' ? 'Couldn\u2019t find it. Right-click me if I missed one.' : 'That was the best I had.', more ? 7000 : 4200, more && !res.gone && past.length ? { label: 'Bring the last one back', fn: undo } : null);
+      showStatus(res.error ? 'I tripped over something while looking. Try me again.' : res.gone ? 'That file isn\u2019t there any more.' : more ? 'Nothing better than that.' : tripMode === 'set' ? 'Nothing here goes with ' + shorten(o.subject) + '.' : tripMode === 'task' ? 'Couldn\u2019t find it. Right-click me if I missed one.' : 'That was the best I had.', res.error ? 12000 : more ? 7000 : 4200, res.error ? { label: 'Copy problem report', fn: () => bridge.panelDo('report') } : more && !res.gone && past.length ? { label: 'Bring the last one back', fn: undo } : null);
       mode = 'idle'; trip = null;
     }
     syncInteractive();
@@ -296,12 +296,25 @@
     el.cardRetry.textContent = trip && trip.invited ? 'Not this one' : 'Keep looking';
     { const back = past[past.length - 1], show = !!(back && trip && !trip.recalled && trip.excludes.length); // only when this one replaced another
       if (el.cardUndo) { el.cardUndo.classList.toggle('hidden', !show); if (show) el.cardUndo.textContent = '\u21a9 Go back to ' + shorten(back.name); } }
+    showOthers(trip && trip.invited ? p.others || [] : []);
     el.cardTerms.innerHTML = (p.matched || []).slice(0, 7).map((w) => '<span>' + escapeHtml(w) + '</span>').join('');
     clearTimeout(hideTimer);
     el.card.classList.remove('hidden', 'out', 'fly', 'counting', 'paused');
     positionCard();
     requestAnimationFrame(() => { el.card.classList.add('in'); startCardTimer(presentTimeoutSec * 1000); });
   }
+  /* The runners-up. He ranked them before he left, so the right one is a click away instead of another flight. Taking one
+     teaches him twice: that it was right, and that the one in his beak wasn't. Leaving them alone teaches him nothing. */
+  function showOthers(list) {
+    const box = el.cardOthers; if (!box) return; box.textContent = ''; box.classList.toggle('hidden', !list.length); el.card.classList.toggle('has-others', !!list.length); if (!list.length) return;
+    const h = document.createElement('div'); h.className = 'others-head'; h.textContent = list.length > 1 ? 'Not it? One of these instead' : 'Not it? This one instead'; box.appendChild(h);
+    for (const o of list) {
+      const b = document.createElement('div'); b.setAttribute('role', 'button'); b.className = 'other'; b.dataset.id = o.id; b.title = o.path;
+      const ext = document.createElement('span'), nm = document.createElement('span'), dir = document.createElement('span'); ext.className = 'cx'; ext.textContent = (o.ext || 'file').replace('.', '').toUpperCase().slice(0, 4); nm.className = 'nm'; nm.textContent = o.name; dir.className = 'dr'; dir.textContent = (o.dirLabel || '').split(' \u203a ').pop();
+      b.append(ext, nm, dir); if (can.carry) lifts(b, () => [o.id]); box.appendChild(b);
+    }
+  }
+  const otherAt = (t) => { const b = t && t.closest && t.closest('.other'); return b && el.cardOthers.contains(b) ? b.dataset.id : null; };
   function positionCard() {
     const l = L(); const w = el.card.offsetWidth, h = el.card.offsetHeight;
     const right = l.standX - 58; const cy = l.perchY - 40;
@@ -319,11 +332,12 @@
   function resumeCardTimer() { if (cardTimer || mode !== 'present' || lifting) return; el.cardTimer.style.transform = ''; startCardTimer(Math.max(3000, cardRemaining)); }
   function hideCard(fly) { clearTimeout(cardTimer); cardTimer = null; if (el.card.classList.contains('hidden')) return; el.card.classList.remove('in', 'counting', 'paused'); el.card.classList.add(fly ? 'fly' : 'out'); clearTimeout(hideTimer); hideTimer = setTimeout(() => { el.card.classList.add('hidden'); syncInteractive(); }, 560); }
 
-  async function decide(outcome) {
+  /* other: the runner-up you took from the card instead of what he brought */
+  async function decide(outcome, other) {
     if (mode !== 'present' || !trip) return;
     const p = trip.proposal, was = trip, excludes = trip.excludes.concat([p.path]);
     // a file you called back and then let fade: you only wanted another look, so nothing is said about it
-    if (!(was.recalled && outcome === 'ignore')) bridge.decide({ id: p.id, outcome });
+    if (!(was.recalled && outcome === 'ignore')) bridge.decide({ id: other || p.id, outcome });
     remember(was); stir();
     if (outcome === 'accept' || outcome === 'reveal' || outcome === 'carry') {
       hideCard(outcome !== 'carry'); mode = 'happy'; c.carrying = false; setPose('happy'); shed(3);
@@ -344,10 +358,10 @@
   el.card.addEventListener('mousedown', (e) => { if (e.button === 0) { cardPress = true; if (bridge.click) bridge.click({ on: 'card', mode }); } });
   el.card.addEventListener('mouseup', (e) => {
     if (e.button !== 0 || !cardPress) return; cardPress = false; e.stopPropagation();
-    if (el.cardUndo && el.cardUndo.contains(e.target)) undo(); else if (el.cardRetry.contains(e.target)) decide('retry'); else if (el.cardNo && el.cardNo.contains(e.target)) decide('dismiss'); else decide('accept');
+    const other = otherAt(e.target); if (other) decide('accept', other); else if (el.cardOthers && el.cardOthers.contains(e.target)) return; else if (el.cardUndo && el.cardUndo.contains(e.target)) undo(); else if (el.cardRetry.contains(e.target)) decide('retry'); else if (el.cardNo && el.cardNo.contains(e.target)) decide('dismiss'); else decide('accept');
   });
   el.card.addEventListener('click', (e) => e.stopPropagation());
-  el.card.addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation(); decide('reveal'); });
+  el.card.addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation(); decide('reveal', otherAt(e.target)); });
   el.card.addEventListener('mouseenter', pauseCardTimer);
   // hover the picture to open the card wide; click the picture (or anywhere on the card) to open the file
   el.cardPreview.addEventListener('mouseenter', () => { if (!el.cardPreview.classList.contains('hidden') && el.cardImg.getAttribute('src')) el.card.classList.add('wide'); });
@@ -374,9 +388,9 @@
   el.grip.addEventListener('contextmenu', (e) => { e.preventDefault(); if (mode === 'present') decide('reveal'); });
   bridge.on('carried', (r) => {
     lifting = false; if (liftedEl) liftedEl.classList.remove('lifting'); liftedEl = null;
-    const his = trip && trip.proposal && (r.ids || []).includes(trip.proposal.id);
+    const mine = trip && trip.proposal, other = mine && (r.ids || []).find((id) => (mine.others || []).some((o) => o.id === id)), his = mine && (!!other || (r.ids || []).includes(mine.id));
     if (r.nest) { if (mode === 'idle') { setPose('happy'); shed(2); } }
-    else if (his && r.out && (mode === 'waiting' || mode === 'present')) { clearTimeout(waitTimer); mode = 'present'; decide('carry'); }
+    else if (his && r.out && (mode === 'waiting' || mode === 'present')) { clearTimeout(waitTimer); mode = 'present'; decide('carry', other); }
     else if (his) { c.carrying = true; resumeCardTimer(); }
     syncInteractive();
   });
@@ -408,6 +422,7 @@
   function hold() { if (mode !== 'ask' || held) return; held = true; el.ask.classList.add('held'); setPose('ready'); syncInteractive(); }
   /* the listen key */
   function listenKey() {
+    landNow();
     if (mode === 'waiting') lookAtIt();
     else if (mode === 'ask') { if (request()) go(); else if (held || !document.hasFocus()) focusAsk(); else closeAsk(); }
     else if (mode === 'present') decide('ignore').then(() => { if (mode === 'idle') openAsk(); });
@@ -516,6 +531,7 @@
     if (shelfItems.length && mode === 'idle') { const l = L(); z.push([l.standX - 24, l.perchY + 6, 52, 34]); }
     for (const e of [el.card, el.ask, el.shelf, el.grip].concat(el.status.classList.contains('act') ? [el.status] : [])) if (!e.classList.contains('hidden')) { const r = e.getBoundingClientRect(); if (r.width) z.push([Math.round(r.left) - 6, Math.round(r.top) - 6, Math.round(r.width) + 12, Math.round(r.height) + 12]); }
     if (el.cardUndo && !el.card.classList.contains('hidden') && !el.cardUndo.classList.contains('hidden')) { const r = el.cardUndo.getBoundingClientRect(); z.push([r.left, r.top, r.width, r.height].map(Math.round)); } // inside the card already; listed so the Windows click test can aim at it
+    if (el.cardOthers && !el.card.classList.contains('hidden') && !el.cardOthers.classList.contains('hidden')) { const r = el.cardOthers.getBoundingClientRect(); z.push([r.left, r.top, r.width, Math.max(52, r.height)].map(Math.round)); } // likewise
     const key = JSON.stringify(z);
     if (key !== lastZones) { lastZones = key; lastZonesAt = now; bridge.hitZones(z); }
   }
@@ -567,7 +583,29 @@
     if (!indexReady) { if (mode === 'idle') setPose('read'); showStatus('Reading your folders… ' + docCount.toLocaleString() + ' files', 0); }
     else if (!was) { if (mode === 'idle') setPose('perk'); if (el.hello.classList.contains('hidden')) showStatus('Ready · ' + docCount.toLocaleString() + ' files indexed', 2600); }
   });
-  bridge.on('status', (m) => { if (m && m.text) showStatus(m.text, 6000); });
+  bridge.on('status', (m) => { if (m && m.text) showStatus(m.text, m.ms || 6000, m.act ? { label: m.act.label, fn: () => bridge.panelDo(m.act.do) } : null); });
+  // ---------- out of your way ----------
+  /* You told him to step out, or something went full screen. The host hides the window; here he flies off first if there's
+     time for it, stops drawing while he's out, and comes back in the quiet way he has for his own ideas. */
+  let gone = false, parked = false;
+  const behind = (l) => [l.standX - 28, l.perchY - 30];
+  function landNow() { if (!trip || !trip.leaving) return; trip = null; mode = 'idle'; if (aloft) { tweens.delete(aloft); aloft = null; } c.carrying = false; snapToPerch(); setPose('rest'); } // called while he's coming or going: he's simply there
+  bridge.on('leave', async () => {
+    if (mode !== 'idle' || dragging || (calm && calm.matches)) { bridge.left(); return; }
+    mode = 'trip'; const me = trip = { leaving: true }; stir(); hideStatus(); el.hello.classList.add('hidden'); placeShelf(); syncInteractive();
+    const l = L(), vp = behind(l); beat = PACE.moderate.flap; setPose('okay'); await wait(420); setPose('crouch'); await wait(260); if (trip !== me) return; setPose('leap');
+    await flight([[0, l.standX, l.perchY, 1], [0.2, l.standX, l.perchY - 20, 0.98], [0.45, l.standX - 8, l.perchY - 36, 0.66], [1, vp[0], vp[1] - 1, SPECK]], vp, 1000, { view: 'side', turn: [0.12, 0.36, 'away'] });
+    if (trip !== me) return; c.visible = false; trip = null; mode = 'idle'; bridge.left();
+  });
+  bridge.on('gone', async (g) => {
+    gone = !!g.on; lastZones = ''; if (gone) { hover = false; mouse.x = mouse.y = -999; ctx.clearRect(0, 0, canvas.width, canvas.height); return; }
+    if (parked) { parked = false; lastDraw = performance.now(); requestAnimationFrame(frame); }
+    landNow();
+    if (mode !== 'idle') return; if (g.quick || (calm && calm.matches)) { c.carrying = false; snapToPerch(); setPose('rest'); return; }
+    const l = L(), vp = behind(l); c.visible = false; mode = 'trip'; const me = trip = { leaving: true }; await wait(250); if (trip !== me) return; c.carrying = false; c.visible = true; setPose('fly');
+    await flight([[0, vp[0], vp[1] - 1, SPECK], [0.5, l.standX - 14, l.perchY - 34, 0.5], [0.8, l.standX - 3, l.perchY - 22, 0.97], [1, l.standX, l.perchY, 1]], vp, 1300, { view: 'toward', turn: [0.55, 0.78, 'side'], brake: 0.42, on: [[0.6, () => setPose('flare')]] });
+    if (trip !== me) return; snapToPerch(); await land(true); if (trip !== me) return; trip = null; mode = 'idle'; lieDown(); syncInteractive();
+  });
   bridge.on('auto-trip', (d) => { if (mode === 'idle' && !dragging) runTrip(d && d.live ? 'live' : 'auto', null, [], { invited: false }); });
   // ---------- a scratch ----------
   /* Rub the pointer up and down on him, quickly, and it turns into a little hand. He shuts his eyes and leans in, and every
@@ -704,7 +742,7 @@
   function tools(s) { for (const k in can) if (s[k] != null) can[k] = !!s[k]; if (s.key) keyName = s.key; el.card.classList.toggle('can-carry', can.carry); el.cardHow.title = 'Right-click to show it in its folder'; el.cardHow.textContent = can.carry ? 'drag it where you need it' : 'right-click to show in folder';
     el.ask.querySelector('.typing').textContent = can.talk ? 'Type it, or hold ' + keyName + ' and say it \u00b7 Esc to cancel' : 'He stays put until you press Enter or Go \u00b7 Esc to cancel';
     if (!can.talk) dropMic(); if (shelfItems.length) renderShelf({ set: nestSet, live: shelfItems.filter((it) => !nestSet || !nestSet.items.includes(it)) }); }
-  bridge.on('ask', () => { if (mode === 'waiting') lookAtIt(); else if (mode === 'ask') focusAsk(); else if (mode === 'idle' && !dragging) openAsk(); });
+  bridge.on('ask', () => { landNow(); if (mode === 'waiting') lookAtIt(); else if (mode === 'ask') focusAsk(); else if (mode === 'idle' && !dragging) openAsk(); });
   let lastSentMode = null;
   setInterval(() => { if (mode !== lastSentMode) { lastSentMode = mode; if (bridge.mode) bridge.mode(mode); } }, 400);
   bridge.on('settings', (s) => { tools(s); if (s.pace) pace = s.pace; if (s.presentTimeoutSec) presentTimeoutSec = s.presentTimeoutSec; if (s.holdMin) holdMs = s.holdMin * 60000; if (s.eyelineFrac) { eyelineFrac = s.eyelineFrac; if (mode === 'idle') snapToPerch(); } });
@@ -718,6 +756,7 @@
     ctx.restore();
   }
   function frame(now) {
+    if (gone) { parked = true; return; } // out: nothing is drawn, so nothing is spent
     requestAnimationFrame(frame);
     tick(now);
     if (mode === 'waiting' && hover && hoverSince && now - hoverSince > LOOK_MS) lookAtIt();
@@ -758,5 +797,5 @@
   })();
 
   // expose a little for the demo page
-  window.__gofer = { runTrip, undo, scratch: () => ({ on: rubs.on, strokes: rubs.strokes, notes: notes.length, loud: loudness() }), sound: { ready: () => !!box && box.a.state === 'running', unlock: () => pianoBox().a.resume(), play: (steps) => steps.forEach((n, i) => setTimeout(() => piano(n), i * 130)) }, lift: () => lift(held1(), el.cardHead), ask: () => (mode === 'ask' ? { text: el.askInput.value, ear: el.askEar.textContent, mic: !!mic } : null), state: () => mode, play: (n) => { if (mode !== 'idle' || !CR.PHASES[n]) return; stir(); setPose(n); if (!CR.PHASES[n].once || n === 'getup' || n === 'oops') { clearTimeout(poseTimer); poseTimer = setTimeout(() => { if (mode === 'idle' && c.pose === n) lieDown(); }, CR.PHASES[n].once || 6000); } if (n === 'doze') clearTimeout(poseTimer); /* he sleeps until something wakes him */ }, pose: () => c.pose, where: () => [c.x, c.y, c.scale, c.view, c.visible, c.pose], setHoldMs: (ms) => { holdMs = ms; } };
+  window.__gofer = { runTrip, undo, scratch: () => ({ on: rubs.on, strokes: rubs.strokes, notes: notes.length, loud: loudness() }), sound: { ready: () => !!box && box.a.state === 'running', unlock: () => pianoBox().a.resume(), play: (steps) => steps.forEach((n, i) => setTimeout(() => piano(n), i * 130)) }, lift: () => lift(held1(), el.cardHead), ask: () => (mode === 'ask' ? { text: el.askInput.value, ear: el.askEar.textContent, mic: !!mic } : null), state: () => mode, key: () => keyName, out: () => ({ gone, parked }), others: () => [...document.querySelectorAll('#cardOthers .other .nm')].map((n) => n.textContent), play: (n) => { if (mode !== 'idle' || !CR.PHASES[n]) return; stir(); setPose(n); if (!CR.PHASES[n].once || n === 'getup' || n === 'oops') { clearTimeout(poseTimer); poseTimer = setTimeout(() => { if (mode === 'idle' && c.pose === n) lieDown(); }, CR.PHASES[n].once || 6000); } if (n === 'doze') clearTimeout(poseTimer); /* he sleeps until something wakes him */ }, pose: () => c.pose, where: () => [c.x, c.y, c.scale, c.view, c.visible, c.pose], setHoldMs: (ms) => { holdMs = ms; } };
 })();

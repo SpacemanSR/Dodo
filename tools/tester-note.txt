@@ -20,7 +20,9 @@ TRY THESE
   need, and press Enter. Click the card he brings to open the file.
 - Drag the file from his beak into an email or a chat.
 - Ask for everything that goes together: a project name plus "stuff".
-- If he brings the wrong one, choose "Not this one".
+- If he brings the wrong one, pick the right one from the list on his card,
+  or choose "Not this one".
+- Play a video full screen. He should leave, and come back when it ends.
 - Move your pointer up and down on him a few times to scratch him.
 - Right-click him and choose "What Dodo can do" to see every switch. Talk
   starts switched off. It understands English only.
@@ -31,6 +33,9 @@ What we most want to know: did he bring the right file, and did he ever get
 in your way? Reply to the person who sent you this, or right-click him and
 choose "Send feedback". That form is public and needs a GitHub account, so
 leave out the names of private files.
+
+If something breaks, right-click him, choose "Copy problem report" and paste
+it into your reply. It leaves out file names and what you asked for.
 
 
 CLOSE OR REMOVE HIM

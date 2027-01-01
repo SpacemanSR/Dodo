@@ -49,6 +49,21 @@ He may go looking on his own. He may not show you anything on his own.
 - **A better default reaches people who never touched the switch.** His settings file holds only what you changed. Someone upgrading from Skitter keeps the switches they had.
 - **What we left out:** reminders, and chatting. Both mean speaking first, or having nothing in his beak, and that is how desktop helpers died.
 
+## Out of your way
+
+Living on your screen means knowing when to leave it.
+
+- **Full screen means he's gone.** When a game, a film or a slide show fills his screen he leaves, and he comes back when it ends. His window is really hidden, so he costs a game nothing. If it's on another screen he stays where he is.
+- **Step out for an hour** sends him off when you need the edge of your screen.
+- **Calling him always works.** He comes, does the job, and leaves again when you're done. While he's out he never goes looking on his own.
+- **Recordings and screen shares** can leave him out while you still see him. That starts off, because someone recording a demo of him would wonder where he went.
+
+## When he gets it wrong
+
+- **The runners-up are on the card.** He ranked them before he left, so if the file in his beak isn't it, the next three are one click away. Taking one teaches him two things: that one was right, and the first one wasn't. Leaving them alone teaches him nothing. Files he brings on his own idea come without a list.
+- **If he falls over, he gets up.** When his window crashes he opens a new one and says so. When his search crashes, it starts again and your question is asked once more. A file that brings him down twice is never opened again; he goes by its name.
+- **If another program has his shortcut, he says so once,** offers to change it, and tries again every minute in case it's free.
+
 ## A scratch
 
 Rub the pointer up and down on him, quickly, and it turns into a little hand. He shuts his eyes, leans into it, and sings: one note floats out of his beak for every stroke. After a few seconds he melts. Take the hand away and he sighs.
@@ -88,7 +103,9 @@ Sometimes you wave a file off and then realize it was the right one. Tell him to
 - **What you type, what you copy, what the microphone hears, and which window you're in are used in memory and never written down.** The document or page you were on is stored as a scrambled fingerprint, enough to recognize it again.
 - **What he does keep:** the index of your files, which of your files you opened and when, what he brought you, which of your files was open at the time, what you said, and the requests you gave him.
 - **Erase…** under *What Dodo can do* deletes that history from the disk. The file index and his general sense of what's useful stay.
-- **There is no reporting feature, and there won't be one.** If Dodo is ever used at a company, an administrator may choose which folders he reads. Nobody but the person at the desk gets to see what he noticed about them. A helper that reports on you is surveillance.
+- **Some folders are none of his business.** Put one under *Never look in here* and he doesn't read it, bring files from it or note when you open one. When he can tell you're in a file from there he doesn't go looking, and if you ask for something else he doesn't use that file as a hint. Adding a folder wipes what he already had from it, from the disk as well.
+- **The problem report is about him, not you.** *Copy problem report* puts his version, your screen sizes, his switches and his recent errors on your clipboard. Nothing is sent. It's built from counts and scrubbed errors, never from his log, so it has no file names, folder names or requests in it.
+- **Nobody gets reports about you, and nobody will.** If Dodo is ever used at a company, an administrator may choose which folders he reads. Nobody but the person at the desk gets to see what he noticed about them. A helper that reports on you is surveillance.
 
 Limits worth being honest about: these files sit in your Windows profile, so someone with administrator access to your PC can open them. Running with `GOFER_DEBUG=1` turns detailed notes back on, for development only.
 
@@ -110,6 +127,11 @@ He raises his own bar to aim for at least 60%. If the number stays low, better a
 | Talk: a tap never opens the microphone; holding does; he waits for go | `tools/smoke.js`, `tools/click-test.ps1` |
 | Rule 1: waits, ignores a passing pointer, opens when looked at, puts it away | `tools/smoke.js` (the real window) and `tools/click-test.ps1` (real mouse on Windows) |
 | Rule 2: refusals and what clears them | `tools/test-manners.js` |
+| The runners-up: what's offered, what taking one teaches, going back | `tools/test-everyday.js`, `tools/smoke.js`, `tools/click-test.ps1` (a real click) |
+| Out of your way: leaves for full screen, comes when called, leaves again; stays out of recordings | `tools/smoke.js`, `tools/click-test.ps1` (a real full-screen window and a real screen capture) |
+| His shortcuts: chosen, refused, taken by another program | `tools/test-everyday.js`, `tools/smoke.js`, `tools/click-test.ps1` (a real program holding the key) |
+| Never look in here: nothing read, brought or noted, and what he had is gone from the disk | `tools/test-everyday.js`, `tools/smoke.js` |
+| He gets up after a crash; the problem report has no names in it | `tools/smoke.js` (real crashes), `tools/test-everyday.js` |
 | Undo restores his learning exactly | `tools/test-manners.js`, `tools/smoke.js` |
 | Rule 3: nothing you type, copy or open a window on reaches the disk; erase really erases; only the updater and the model download can reach a network | `tools/test-manners.js` |
 
@@ -132,6 +154,7 @@ Drawn and animated in `src/renderer/creature.js` (`PHASES`). Each phase sets tar
 | Offering the file | The card is open |
 | Happy / turned down / nothing found | Your answer, or his |
 | Double take | Undo: he's going back for the last one |
+| Flying off, and coming back quietly | You told him to step out, and the hour is over |
 | Putting a find in the nest | Live session, or laying out a set |
 | Reading | Going through your folders for the first time |
 | Perking up / being moved | You woke him, started a session, or are dragging him |

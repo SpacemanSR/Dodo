@@ -16,6 +16,7 @@ const Tokenize = require('../tokenize');
 const { tokenize, termFreq } = Tokenize;
 const Search = require('../search');
 const extract = require('../extract');
+const { under } = require('../paths');
 
 // folders that are caches or machine-generated, never things you'd go looking for
 const EXCLUDED_DIRS = new Set(['node_modules', '.git', '.svn', '.hg', '__pycache__', '.venv', 'venv', '.cache', '.idea', '.vscode', 'appdata', '$recycle.bin',
@@ -61,7 +62,7 @@ function verdict(name, st, cloudCheck) {
 }
 
 function isExcludedPath(p, roots) {
-  const root = roots.find((r) => p.toLowerCase().startsWith(r.toLowerCase()));
+  const root = roots.find((r) => under(p, r));
   const rel = root ? p.slice(root.length) : p;
   return rel.split(/[\\/]/).some((seg) => seg && (seg.startsWith('.') || EXCLUDED_DIRS.has(seg.toLowerCase())));
 }
@@ -105,6 +106,10 @@ class Engine extends EventEmitter {
     super();
     this.dbFile = opts.dbFile;
     this.roots = (opts.roots || []).filter(Boolean);
+    this.never = (opts.never || []).filter(Boolean);                                  // "never look in here"
+    this.nameOnly = new Set((opts.nameOnly || []).map((p) => String(p).toLowerCase())); // files that brought him down once: their names are enough
+    this.onReading = opts.onReading || (() => {});                                     // told which file is open, so a crash can be pinned on it
+    this._spare = new Map();                                                           // find id -> the runners-up shown with it
     this.log = opts.log || (() => {});
     this.maxChunksPerDoc = opts.maxChunksPerDoc || 24;
     this.maxEmbedChunks = opts.maxEmbedChunks || 60000;
@@ -143,12 +148,29 @@ class Engine extends EventEmitter {
     return this.stats();
   }
   close() { this._watchers.forEach((w) => { try { w.close(); } catch (e) {} }); this._watchers = []; try { this.db.close(); } catch (e) {} }
-  setRoots(roots) {
-    this.roots = roots.filter(Boolean);
-    const inRoots = (p) => this.roots.some((r) => p.toLowerCase().startsWith(r.toLowerCase()));
-    for (const r of this.db.prepare('SELECT id, path FROM docs').all()) if (!inRoots(r.path)) this.deleteDoc(r.id);
-    this.watch();
+  isNever(p) { return !!p && this.never.some((n) => under(p, n)); }
+  wanted(p) { return this.roots.some((r) => under(p, r)) && !this.isNever(p); }
+  setRoots(roots) { return this.setFolders({ roots }); }
+  /* Where he looks, and where he never does. A folder that joins the second list takes everything he had from it along:
+     the text he read, when you opened those files, and what you said about them. */
+  setFolders(o) {
+    const before = this.never; if (o.roots) this.roots = o.roots.filter(Boolean); if (o.never) this.never = o.never.filter(Boolean);
+    const gone = this.db.prepare('SELECT id, path FROM docs').all().filter((r) => !this.wanted(r.path)).map((r) => r.id); this.deleteDocs(gone);
+    const fresh = this.never.filter((n) => !before.some((b) => under(n, b))); if (fresh.length) this._forgetUnder(fresh);
+    this.watch(); return { gone: gone.length };
   }
+  _forgetUnder(dirs) {
+    const hit = (p) => !!p && dirs.some((d) => under(p, d)); this.db.exec('PRAGMA secure_delete=ON');
+    DB.tx(this.db, () => {
+      for (const t of ['opens', 'proposals']) { const del = this.db.prepare('DELETE FROM ' + t + ' WHERE path = ?'); for (const r of this.db.prepare('SELECT DISTINCT path FROM ' + t).all()) if (hit(r.path)) del.run(r.path); }
+      const upd = this.db.prepare('UPDATE proposals SET ctx = ? WHERE id = ?'); // the document you were on when he brought something else
+      for (const r of this.db.prepare('SELECT id, ctx FROM proposals WHERE ctx IS NOT NULL').all()) { let c; try { c = JSON.parse(r.ctx); } catch (e) { continue; } const ex = (c.exclude || []).filter((p) => !hit(p)); if (!hit(c.currentPath) && ex.length === (c.exclude || []).length) continue; if (hit(c.currentPath)) c.currentPath = null; c.exclude = ex; upd.run(JSON.stringify(c), r.id); }
+    });
+    for (const p of [...this._textCache.keys()]) if (hit(p)) this._textCache.delete(p); this._spare.clear();
+    this.db.exec("INSERT INTO fts(fts) VALUES('optimize')"); this.db.exec('VACUUM; PRAGMA wal_checkpoint(TRUNCATE);'); // gone from the disk, not just unlinked
+  }
+  /* the folders with how many files he knows in each, for the panel */
+  folders() { const n = this.db.prepare('SELECT COUNT(*) n FROM docs WHERE substr(path, 1, ?) = ?'); return this.roots.map((r) => { const pre = /[\\/]$/.test(r) ? r : r + path.sep; return { path: r, count: n.get(pre.length, pre).n, missing: !fs.existsSync(r) }; }); }
   whenReady() { return this.ready ? Promise.resolve() : new Promise((r) => this._readyWaiters.push(r)); }
   _markReady() { this.ready = true; const w = this._readyWaiters; this._readyWaiters = []; w.forEach((r) => r()); }
   docCount() { return this.db.prepare('SELECT COUNT(*) n FROM docs').get().n; }
@@ -162,8 +184,8 @@ class Engine extends EventEmitter {
 
   // ---------- indexing ----------
   async scan(opts) {
-    if (this.scanning) return;
-    this.scanning = true; this._examined = 0;
+    if (this.scanning) { this._again = true; return; } // the folders may have changed under the scan that's running: go round once more
+    this.scanning = true; this._again = false; this._examined = 0;
     const full = !!(opts && opts.full);
     if (full) { DB.tx(this.db, () => { this.db.exec('DELETE FROM chunks; DELETE FROM fts; DELETE FROM docs;'); }); this.vectors = new VectorStore(); }
     const known = new Map();
@@ -181,6 +203,7 @@ class Engine extends EventEmitter {
             this._examined++;
             const name = ent.name, lower = name.toLowerCase(), full = path.join(dir, name);
             if (ent.isSymbolicLink()) continue;
+            if (!this.wanted(full)) continue;
             if (ent.isDirectory()) { if (!lower.startsWith('.') && !EXCLUDED_DIRS.has(lower) && depth < MAX_DEPTH) stack.push({ dir: full, depth: depth + 1 }); continue; }
             if (!ent.isFile() || lower.startsWith('~$') || lower.startsWith('.')) continue;
             let st; try { st = await fs.promises.stat(full); } catch (e) { continue; }
@@ -197,10 +220,10 @@ class Engine extends EventEmitter {
         }
       }
       // forget files that vanished from the current roots
-      for (const [p, r] of known) if (!seen.has(p) && this.roots.some((root) => p.toLowerCase().startsWith(root.toLowerCase()))) this.deleteDoc(r.id);
+      for (const [p, r] of known) if (!seen.has(p) && this.roots.some((root) => under(p, root))) this.deleteDoc(r.id);
       this.log('scan done: ' + this.docCount() + ' docs, ' + added + ' new/changed, ' + this._examined + ' entries');
     } catch (e) { this.log('scan error', e.stack || e.message); }
-    this.scanning = false; this._markReady(); this._emitProgress('done');
+    this.scanning = false; this._markReady(); this._emitProgress('done'); if (this._again) return this.scan();
     if (this.embedder.ready) this._embedLoop();
   }
 
@@ -208,7 +231,11 @@ class Engine extends EventEmitter {
     mode = mode || verdict(path.basename(full), st, this.cloudCheck);
     if (mode === 'skip') return false;
     const ext = path.extname(full).toLowerCase(), name = path.basename(full);
+    if (mode === 'full' && this.nameOnly.has(full.toLowerCase())) mode = 'name';
+    if (mode === 'full') this.onReading(full);
     const text = mode === 'full' ? await extract.extractText(full, BODY_CHARS) : '';
+    if (mode === 'full') this.onReading(null);
+    if (!this.wanted(full)) return false; // you took its folder away while he was reading it
     const base = name.slice(0, name.length - ext.length);
     const parent = path.basename(path.dirname(full));
     const nameTokens = tokenize(base + ' ' + parent + ' ' + ext.slice(1) + ' ' + (TYPE_WORDS[ext] || ''));
@@ -232,9 +259,11 @@ class Engine extends EventEmitter {
     return true;
   }
 
-  deleteDoc(id) {
-    DB.tx(this.db, () => { this.db.prepare('DELETE FROM fts WHERE rowid=?').run(id); this.db.prepare('DELETE FROM chunks WHERE doc_id=?').run(id); this.db.prepare('DELETE FROM docs WHERE id=?').run(id); });
-    this.vectors.removeDoc(id);
+  deleteDoc(id) { this.deleteDocs([id]); }
+  deleteDocs(ids) {
+    if (!ids.length) return; const from = ['DELETE FROM fts WHERE rowid=?', 'DELETE FROM chunks WHERE doc_id=?', 'DELETE FROM docs WHERE id=?'].map((q) => this.db.prepare(q));
+    DB.tx(this.db, () => { for (const id of ids) for (const q of from) q.run(id); });
+    for (const id of ids) this.vectors.removeDoc(id);
   }
 
   // ---------- live folder watching ----------
@@ -250,7 +279,7 @@ class Engine extends EventEmitter {
     }
   }
   _enqueue(p) {
-    if (isExcludedPath(p, this.roots)) return;
+    if (!this.wanted(p) || isExcludedPath(p, this.roots)) return;
     this._queue.set(p, Date.now());
     clearTimeout(this._queueTimer); this._queueTimer = setTimeout(() => this._drain(), 1500);
   }
@@ -280,7 +309,7 @@ class Engine extends EventEmitter {
     const stack = [dir];
     while (stack.length) {
       const d = stack.pop(); let entries; try { entries = await fs.promises.readdir(d, { withFileTypes: true }); } catch (e) { continue; }
-      for (const ent of entries) { const f = path.join(d, ent.name); if (isExcludedPath(f, this.roots)) continue; if (ent.isDirectory()) stack.push(f); else if (ent.isFile()) this._queue.set(f, Date.now()); }
+      for (const ent of entries) { const f = path.join(d, ent.name); if (!this.wanted(f) || isExcludedPath(f, this.roots)) continue; if (ent.isDirectory()) stack.push(f); else if (ent.isFile()) this._queue.set(f, Date.now()); }
     }
     if (this._queue.size) { clearTimeout(this._queueTimer); this._queueTimer = setTimeout(() => this._drain(), 200); }
   }
@@ -360,7 +389,7 @@ class Engine extends EventEmitter {
 
   // ---------- opened-together history ----------
   opened(p, ts, src) {
-    if (!p) return;
+    if (!p || this.isNever(p)) return;
     ts = ts || Date.now();
     const last = this.db.prepare('SELECT MAX(ts) t FROM opens WHERE path=?').get(p);
     if (last && last.t && Math.abs(ts - last.t) < 5 * 60000) return; // de-dupe bursts
@@ -476,6 +505,7 @@ class Engine extends EventEmitter {
     // live: a live session. Reads your context like 'auto', but always returns its best guess (with the bar),
     // so the host can choose between a flight, a quiet spot in the nest, or nothing.
     const mode = req.mode === 'auto' || req.mode === 'live' ? req.mode : 'task';
+    if (this.isNever(req.currentPath)) req = Object.assign({}, req, { currentPath: null });
     const now = Date.now();
     const currentText = req.currentPath ? (await this.readText(req.currentPath)) : '';
     const focused = String(req.focusedText || '').slice(-2500);
@@ -616,7 +646,7 @@ class Engine extends EventEmitter {
     if (!scored.length) return { found: false, query: q.display, ms: Date.now() - t0 };
 
     const best = scored[0];
-    const relevant = best.f.coverage > 0 || best.f.nameHit > 0 || best.c.sim > 0.3 || best.f.coopen > 0;
+    const fits = (x) => x.f.coverage > 0 || x.f.nameHit > 0 || x.c.sim > 0.3 || x.f.coopen > 0, relevant = fits(best);
     const threshold = this.ranker.autoThreshold;
     if (!relevant || (mode === 'auto' && !req.invited && best.p < threshold)) {
       return { found: false, query: q.display, bestProb: +best.p.toFixed(3), threshold: +threshold.toFixed(3), ms: Date.now() - t0, top: scored.slice(0, 5).map((s) => ({ name: s.doc.name, path: s.doc.path, p: +s.p.toFixed(3), f: s.f })) };
@@ -639,10 +669,15 @@ class Engine extends EventEmitter {
     if (this.keepDetail) Object.assign(ctx, { title: req.title || '', cleanTitle: req.cleanTitle || '', clip: (req.clip || '').slice(0, 300), focusedText: focused.slice(-400) });
     this.db.prepare('INSERT OR REPLACE INTO proposals (id, ts, mode, path, prob, features, ctx) VALUES (?,?,?,?,?,?,?)')
       .run(id, now, mode, best.doc.path, best.p, JSON.stringify(best.f), JSON.stringify(ctx));
+    // the runners-up, when you asked: the next three, if they're at least a quarter as likely as the find. A list of long shots would only be noise
+    const label = (d) => d.dir.split(/[\\/]/).filter(Boolean).slice(-2).join(' › ');
+    const next = mode === 'task' || req.invited ? scored.slice(1, 12).filter((x) => fits(x) && x.p >= Math.max(0.15, best.p * 0.25) && fs.existsSync(x.doc.path)).slice(0, 3) : [];
+    const others = next.map((x, i) => ({ id: id + '~' + (i + 1), ts: now, mode, path: x.doc.path, name: x.doc.name, ext: x.doc.ext, dir: x.doc.dir, dirLabel: label(x.doc), mtime: x.doc.mtime, prob: +x.p.toFixed(3) }));
+    if (next.length) { this._spare.set(id, { mode, ctx, next: next.map((x) => ({ path: x.doc.path, p: x.p, f: x.f })) }); if (this._spare.size > 30) this._spare.delete(this._spare.keys().next().value); }
     return {
       found: true, ms: Date.now() - t0, query: q.display, alternativesLeft: scored.length - 1, threshold: +threshold.toFixed(3),
       proposal: { id, ts: now, mode, query: q.display, path: best.doc.path, name: best.doc.name, ext: best.doc.ext, dir: best.doc.dir, dirLabel: best.doc.dir.split(/[\\/]/).filter(Boolean).slice(-2).join(' › '),
-        mtime: best.doc.mtime, size: best.doc.size, prob: +best.p.toFixed(3), features: best.f, matched: best.matched.map((t) => q.words[t] || t), snippet, reason,
+        mtime: best.doc.mtime, size: best.doc.size, prob: +best.p.toFixed(3), features: best.f, matched: best.matched.map((t) => q.words[t] || t), snippet, reason, others,
         forDoc: mode === 'task' ? null : (req.currentPath ? path.basename(req.currentPath) : req.cleanTitle || null) },
       top: scored.slice(0, 5).map((s) => ({ name: s.doc.name, path: s.doc.path, p: +s.p.toFixed(3), f: s.f }))
     };
@@ -763,8 +798,9 @@ class Engine extends EventEmitter {
   async diagnose({ path: p, request }) {
     const name = path.basename(p); const out = { path: p, name };
     let st; try { st = fs.statSync(p); } catch (e) { return Object.assign(out, { verdict: 'missing', message: name + ' no longer exists.' }); }
-    const lower = p.toLowerCase();
-    const root = this.roots.find((r) => lower === r.toLowerCase() || lower.startsWith(r.toLowerCase().replace(/[\\/]+$/, '') + path.sep));
+    const never = this.never.find((n) => under(p, n));
+    if (never) return Object.assign(out, { verdict: 'never', message: 'You told me never to look in \u201c' + path.basename(never) + '\u201d. If you\u2019d like me to, take it off that list under What Dodo can do.' });
+    const root = this.roots.find((r) => under(p, r));
     if (!root) return Object.assign(out, { verdict: 'outside', folder: path.dirname(p),
       message: 'I never looked in ' + path.dirname(p) + '. It isn\u2019t one of the folders I search. Add it and I\u2019ll read everything in it.' });
     const seg = p.slice(root.length).split(/[\\/]/).slice(0, -1).find((x) => x && (x.startsWith('.') || EXCLUDED_DIRS.has(x.toLowerCase())));
@@ -800,7 +836,7 @@ class Engine extends EventEmitter {
 
   // ---------- learning ----------
   outcome(id, outcome) {
-    const r = this.db.prepare('SELECT * FROM proposals WHERE id=?').get(id);
+    const r = this.db.prepare('SELECT * FROM proposals WHERE id=?').get(id) || this._runnerUp(id, outcome);
     if (!r) return null;
     const had = labelFor(r.outcome), says = labelFor(outcome);
     if (had && had.label && !(says && says.label)) return this.ranker.toJSON(); // you kept this one; looking at it again and closing it doesn't undo that
@@ -811,6 +847,14 @@ class Engine extends EventEmitter {
     this.db.prepare('UPDATE proposals SET outcome=?, outcome_ts=? WHERE id=?').run(outcome, Date.now(), id);
     if (outcome === 'accept' || outcome === 'accept-set' || outcome === 'reveal' || outcome === 'carry') this.opened(r.path, Date.now(), 'gofer');
     return this.retrain();
+  }
+  /* You passed over what he brought and took one of the others on the card. Two lessons at once: that one was right, and the
+     one in his beak wasn't. The runner-up only becomes a find of its own now; until you pick it, it says nothing. */
+  _runnerUp(id, outcome) {
+    const m = /^(.+)~(\d)$/.exec(id), s = m && this._spare.get(m[1]), x = s && s.next[m[2] - 1], l = labelFor(outcome); if (!x || !l || !l.label) return null;
+    const first = this.db.prepare('SELECT outcome FROM proposals WHERE id=?').get(m[1]); if (first && !(labelFor(first.outcome) || {}).label) this.outcome(m[1], 'retry');
+    this.db.prepare('INSERT OR REPLACE INTO proposals (id, ts, mode, path, prob, features, ctx) VALUES (?,?,?,?,?,?,?)').run(id, Date.now(), s.mode, x.path, x.p, JSON.stringify(x.f), JSON.stringify(Object.assign({}, s.ctx, { insteadOf: m[1] })));
+    return this.db.prepare('SELECT * FROM proposals WHERE id=?').get(id);
   }
   /* Undo a "no": the find goes back to having no verdict, as if you hadn't answered yet. If that was the last thing he
      learned from, his weights return to exactly what they were; if other verdicts came after, he relearns from the

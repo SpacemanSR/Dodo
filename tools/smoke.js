@@ -31,7 +31,7 @@ cmdArgs.push('--use-fake-device-for-media-stream', '--use-file-for-fake-audio-ca
 // …and Chromium keeps a list of every address it asks for
 const netLog = path.join(work, 'net.json'); cmdArgs.push('--log-net-log=' + netLog);
 const child = spawn(cmd, cmdArgs, { env, stdio: 'ignore' });
-const timer = setTimeout(() => { console.error('timed out after 240 s'); child.kill(); }, 240000);
+const timer = setTimeout(() => { console.error('timed out after 360 s'); child.kill(); }, 360000);
 
 child.on('exit', (code) => {
   clearTimeout(timer);
@@ -66,7 +66,7 @@ child.on('exit', (code) => {
     ['a scratch: quick strokes bring the hand, the notes and the piano; crossing him does not; leaving ends it', saw(/scratch: crossing starts nothing true scratching true bliss cursor none notes [2-9]\d* sound true [\d.]+ \| hand gone true sigh .*nothing opened true/)],
     ['a scratch with Piano notes off floats notes in silence', saw(/muted true notes [1-9]\d* sound false/)],
     ['the count keeps "never looked at" apart from "no"', (() => { const m = log.match(/"uninvited":\{"seen":(\d+),"kept":(\d+),"unseen":(\d+)/); return !!m && +m[1] === 1 && +m[2] === 0 && +m[3] >= 1; })()],
-    ['quiet by default: piano notes, Talk, his own trips, live sessions, the log and auto-start are off', (() => { const m = log.match(/panel: starts as (\{.*?\})/); if (!m) return false; const s = JSON.parse(m[1]); return s.carry && s.sets && !s.hum && s.semantic && !s.talk && !s.autoMode && !s.live && !s.searchLog && !s.autostart; })()],
+    ['quiet by default: piano notes, Talk, his own trips, live sessions, the log and auto-start are off', (() => { const m = log.match(/panel: starts as (\{.*?\})/); if (!m) return false; const s = JSON.parse(m[1]); return s.carry && s.sets && !s.hum && s.semantic && !s.talk && !s.autoMode && !s.live && !s.searchLog && !s.autostart && s.hideFull && !s.hideCapture; })()],
     ['the panel: clicking a switch changes it and saves it', saw(/after two clicks \{.*"talk":true.*"searchLog":true.*\} saved \[true,true\]/)],
     ['Talk: a tap of the key never opens the microphone', saw(/a tap only opens the box true mic stayed off true/)],
     ['Talk: he hears the request, gets the name right, and still waits for go', saw(/mic on while held true off after true heard "bring me the riverfest stuff" still waiting for go true/)],
@@ -76,7 +76,18 @@ child.on('exit', (code) => {
     ['The Set: all of it can be carried at once', saw(/set: all of it can be carried true nest empty after true/)],
     ['The Set: one click opens every file', (() => { const m = log.match(/one click opened (\d+) of (\d+)/); return !!m && +m[1] > 1 && m[1] === m[2]; })()],
     ['feedback opens a form with only his version, Windows and his two counts filled in', saw(/feedback: carries numbers,setup,template,version \| Kept \d+ of \d+ fetches\. On his own: kept \d+ of the \d+ looked at\. \| no paths true in the menu true/)],
-    ['the offer to go looking on his own comes once, and changes nothing by itself', saw(/offer: shown once true still off until you say so true/)]
+    ['the offer to go looking on his own comes once, and changes nothing by itself', saw(/offer: shown once true still off until you say so true/)],
+    ['runners-up: one click opens the right one, and teaches him both ways', saw(/runners-up: listed [1-3] opened the one clicked true it was right true the first was not true/)],
+    ['full screen: he leaves, stops drawing, comes when called, finishes the job, leaves again, and returns when it ends', saw(/full screen: he left true and stopped drawing true came when called true did the job true stayed while I looked true left again true back when it ended true (rest|peer|preen|ruffle|settle)/)],
+    ['step out: he flies off, and comes back when told', saw(/step out: menu Step out for an hour \/ Come back now flew off first true gone true back at once true resting idle true/)],
+    ['shortcut: press a new one and it is his; careless or double ones are refused', saw(/shortcut: Ctrl\+C refused true the other one refused true changed to Ctrl\+Alt\+K saved CommandOrControl\+Alt\+K he says Ctrl\+Alt\+K registered true/)],
+    ['shortcut: Esc changes nothing', saw(/shortcut: Esc changes nothing true true/)],
+    ['shortcut: if another program has it, he says so, and tries again by himself', saw(/shortcut: taken by another program true the panel warns true he says so true and it mends itself true/)],
+    ['folders: counted, left alone, and allowed back', saw(/folders: counted \d+ fewer after true brings nothing from it true listed Games explains true logs cleared true all back true/)],
+    ['what you last copied reaches him as a hint', saw(/copied: he sees it true/)],
+    ['his window crashes: a new one opens by itself and works', saw(/crash: a new window true says "Sorry, I fell off my perch.*" and works true/)],
+    ['his search crashes: your question survives, and the file that did it stays closed', saw(/search crash: the question survived true .* left closed true searching again true/)],
+    ['the problem report has the crashes and no names', saw(/report: has the crashes true the version true no file names true no folders true in the menu true not taken for your work true/)]
   ];
   console.log('\n--- checks ---');
   let ok = true;

@@ -30,7 +30,7 @@
   }
   $('btnSwitch').addEventListener('click', () => show((cur + 1) % docs.length, true));
   $('btnAsk').addEventListener('click', () => g.emit('listen', {}));
-  document.addEventListener('keydown', (e) => { if (e.ctrlKey && e.altKey && e.key.toLowerCase() === 'b') { e.preventDefault(); g.emit('listen', {}); } });
+  document.addEventListener('keydown', (e) => { const k = S.keys.listenKey.name.split('+'); if (e.ctrlKey === k.includes('Ctrl') && e.altKey === k.includes('Alt') && e.shiftKey === k.includes('Shift') && String.fromCharCode(e.keyCode) === k[k.length - 1]) { e.preventDefault(); if (S.out) { S.out = false; g.emit('gone', { on: false, quick: true }); g.emit('panel', g.panelStateNow()); } g.emit('listen', {}); } });
   g.on('open-doc', openFile);
   // Carry: in the browser the file follows your pointer; on Windows it is a real file drag into any app
   const win = $('docwin'), held = $('held'), him = () => window.__gofer.where();
@@ -51,7 +51,7 @@
   const pb = $('panelBox'); let panelIn = false;
   const openPanel = () => { if (!panelIn) { $('panelFrame').srcdoc = PANEL_PAGE; panelIn = true; } else g.panelGet().then((s) => g.emit('panel', s)); pb.showModal(); };
   const tell = (s) => { if (panelIn) $('panelFrame').contentWindow.postMessage({ panel: s }, '*'); }; g.on('panel', tell);
-  window.addEventListener('message', (e) => { const m = e.source === $('panelFrame').contentWindow && e.data && e.data.dodo; if (!m) return; if (m.get) g.panelGet().then(tell); else if (m.key) g.panelSet(m.key, m.on); else g.panelDo(m.what); });
+  window.addEventListener('message', (e) => { const m = e.source === $('panelFrame').contentWindow && e.data && e.data.dodo; if (!m) return; if (m.get) g.panelGet().then(tell); else if (m.key) g.panelSet(m.key, m.on); else g.panelDo(m.what, m.arg); });
   g.on('open-panel', openPanel); g.on('close-panel', () => pb.close()); $('btnPanel').addEventListener('click', openPanel);
   pb.addEventListener('click', (e) => { if (e.target === pb) pb.close(); });
   g.on('switched', ({ key, on }) => { if (key === 'live') $('btnLive').setAttribute('aria-pressed', on); if (key === 'autoMode') { $('btnAuto').setAttribute('aria-pressed', on); show(cur, on); } });

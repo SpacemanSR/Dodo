@@ -115,7 +115,7 @@ body { font-family: var(--font); color: var(--ink); -webkit-user-select: none; u
   background: repeating-conic-gradient(rgba(255,255,255,0.05) 0% 25%, transparent 0% 50%) 0 0 / 16px 16px, rgba(0,0,0,0.25);
   display: flex; align-items: center; justify-content: center; transition: height 260ms ease; cursor: zoom-in;
 }
-#card.wide .preview { height: 380px; cursor: pointer; }
+#card.wide .preview { height: min(380px, 46vh); cursor: pointer; }
 .preview img { max-width: 100%; max-height: 100%; object-fit: contain; display: block; opacity: 0; transition: opacity 240ms ease; }
 .preview img.loaded { opacity: 1; }
 .preview.page img { background: #fff; box-shadow: 0 2px 10px rgba(0,0,0,0.4); max-height: calc(100% - 16px); max-width: calc(100% - 24px); }
@@ -152,3 +152,20 @@ body { font-family: var(--font); color: var(--ink); -webkit-user-select: none; u
 .offer-acts { display: flex; gap: 6px; margin-top: 8px; }
 .offer-acts button { font: 600 12px var(--font); border-radius: 999px; border: 1px solid rgba(255,255,255,0.16); background: rgba(255,255,255,0.08); color: var(--ink); padding: 4px 12px; cursor: pointer; }
 #offerYes { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
+
+/* the runners-up: one click instead of another flight */
+.others { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--panel-edge); cursor: default; }
+.others-head { font-size: 11.5px; color: var(--ink-dim); margin-bottom: 5px; }
+.other { display: flex; align-items: center; gap: 8px; width: calc(100% + 12px); margin: 0 -6px; padding: 5px 6px; border: 0; border-radius: 8px; background: transparent; color: var(--ink); font: 12.5px var(--font); text-align: left; cursor: pointer; }
+.other:hover { background: rgba(253,196,31,0.16); }
+.other .cx { flex: none; min-width: 38px; text-align: center; font-size: 9.5px; font-weight: 700; letter-spacing: .04em; color: var(--ink); background: rgba(255,255,255,0.13); border-radius: 4px; padding: 2px 4px; }
+.other .nm { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.other .dr { flex: none; max-width: 96px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 11px; color: var(--ink-dim); }
+#card.has-others .terms { display: none; } /* the list says more than the matched words do */
+.pill { max-width: min(560px, 70vw); overflow: hidden; text-overflow: ellipsis; }
+.pill.act { overflow: visible; }
+
+/* never taller than the screen: on a small laptop the picture gives way, so the buttons under it stay in reach */
+#card:not(.hidden) { display: flex; flex-direction: column; max-height: calc(100vh - 16px); }
+#card > * { flex: none; }
+#card > .preview { flex: 0 1 auto; min-height: 84px; }

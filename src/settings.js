@@ -8,6 +8,10 @@ function defaults() {
   return {
     // folders Dodo may dig through
     roots: [path.join(home, 'Documents'), path.join(home, 'Desktop')],
+    never: [],                  // folders he must leave alone, wherever they are
+    nameOnly: [],               // files that crashed his search once; he goes by their names and never opens them again
+    hideFull: true,             // he leaves while something is full screen on his screen
+    hideCapture: false,         // keep him out of recordings and screen shares
     // go looking on his own when you settle on a document
     autoMode: false,            // off until you say so; after ten files you kept he offers, once
     offered: false,
@@ -26,6 +30,8 @@ function defaults() {
     eyelineFrac: 0.22,          // where on the right edge he sits (fraction of screen height)
     displayId: null,            // which screen he lives on (null = primary)
     listenKey: 'CommandOrControl+Alt+B', // gets him up to listen; press again to send him with what you typed
+    liveKey: 'CommandOrControl+Alt+L',   // starts and ends a live session
+    keyWarned: null,            // the shortcut he has already told you is taken
     pace: 'moderate',           // round trip, not counting the search: 'quick' (about 2 s), 'moderate' (about 4 s) or 'gliding' (about 6 s)
     maxEmbedChunks: 60000,      // cap on passages indexed by meaning (newest files first)
     firstRun: true
@@ -39,8 +45,9 @@ class Settings {
   constructor(file) { this.file = file; this.own = {}; this.load(); }
   load() { try { const raw = JSON.parse(fs.readFileSync(this.file, 'utf8')); if (raw && typeof raw === 'object') this.own = raw; } catch (e) { /* first run, or an unreadable file: defaults */ } }
   save() { try { fs.mkdirSync(path.dirname(this.file), { recursive: true }); fs.writeFileSync(this.file, JSON.stringify(this.own, null, 2)); } catch (e) { /* ignore */ } }
-  get(k) { return this.own[k] !== undefined ? this.own[k] : defaults()[k]; }
-  set(k, v) { this.own[k] = v; this.save(); }
+  /* just: values for this run only, never written down */
+  get(k) { return this.just && k in this.just ? this.just[k] : this.own[k] !== undefined ? this.own[k] : defaults()[k]; }
+  set(k, v) { if (this.just) delete this.just[k]; this.own[k] = v; this.save(); }
 }
 
 module.exports = { Settings, defaults };

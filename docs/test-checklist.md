@@ -45,6 +45,13 @@ Before you start: quit Dodo, set the environment variable `GOFER_DEBUG=1`, start
 - [ ] Every switch does what its sentence says, and is still set after a restart.
 - [ ] After ten kept files he offers to go looking on his own, inside the box you opened. He never asks again.
 
+## Out of your way (a real game, a real call, a second screen; CI only has one plain window)
+- [ ] Play a video full screen in your browser, run a slide show, and start a game. He's gone within a second each time and back within a second after.
+- [ ] With two screens, play something full screen on the other one: he stays. Then work on the second screen while the video plays on his: he stays away.
+- [ ] Maximize a window on a screen without a taskbar: he stays.
+- [ ] Press his shortcut during a full-screen video: he comes, brings the file, and leaves again a few seconds after the card closes.
+- [ ] Switch on "Stay out of recordings and screen shares", then share your screen in Zoom, Teams or Discord and record with OBS. You see him; they don't.
+
 ## Going on his own
 - [ ] Work in one document for a minute with "Go looking on his own" switched on. Either he goes and brings something related, or the log says `auto: stayed put (best … < bar …)`. Both are correct; a wrong pick is fine but note it.
 - [ ] When he comes back he stands on his perch with the file. No card opens by itself. Nothing in the app you're using loses focus.

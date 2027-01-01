@@ -34,3 +34,16 @@ button { font: inherit; }
 .seg button:focus-visible { outline-offset: -3px; }
 footer { position: sticky; bottom: 0; background: var(--bg); border-top: 1px solid var(--rule); margin: 0 -28px; padding: 12px 28px; display: flex; align-items: center; justify-content: space-between; gap: 16px; color: var(--dim); font-size: 13px; }
 @media (prefers-reduced-motion: reduce) { input[role=switch], input[role=switch]::after { transition: none; } }
+
+/* shortcuts and folders */
+.keybtn { min-width: 128px; font-weight: 600; text-align: center; } .keybtn.choosing { background: #2e72e8; color: #fff; border-color: transparent; font-weight: 500; } .keybtn.taken { color: var(--red); text-decoration: line-through; }
+h3 { font-size: 14px; font-weight: 600; margin: 20px 0 0; }
+.about { margin: 2px 0 0; font-size: 13px; line-height: 1.45; color: var(--dim); }
+.list { list-style: none; margin: 0; padding: 0; }
+.list li { display: flex; align-items: center; gap: 14px; padding: 9px 0; border-bottom: 1px solid var(--rule); }
+.list li > span:first-child { flex: 1; min-width: 0; } .list li.none { color: var(--dim); }
+.list b { display: block; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.list small { display: block; font-size: 12.5px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; direction: rtl; text-align: left; unicode-bidi: plaintext; }
+.count { flex: none; font-size: 13px; color: var(--dim); font-variant-numeric: tabular-nums; }
+.btn.small { padding: 3px 11px; font-size: 13px; } .btn.add { margin-top: 10px; }
+.note { margin: 12px 0 0; padding: 9px 12px; border-radius: 8px; background: var(--sky); font-size: 13px; }

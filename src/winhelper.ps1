@@ -1,5 +1,6 @@
 # Dodo's Windows context helper.
 # - Event-driven: reports the foreground window (process + title) when it changes or retitles (SetWinEventHook, no polling).
+# - Says when something is full screen (a game, a film, a slide show), and on which part of the desktop, so he can leave.
 # - On request ("text <id>" on stdin), reads the text around the caret in the focused control via UI Automation.
 #   Password fields are never read. Output is JSON lines on stdout. Exits when stdin closes (parent quit).
 $ErrorActionPreference = 'Stop'
@@ -29,6 +30,16 @@ public static class DodoHelper {
   [DllImport("user32.dll")] static extern bool TranslateMessage(ref MSG m);
   [DllImport("user32.dll")] static extern IntPtr DispatchMessage(ref MSG m);
   [DllImport("user32.dll")] static extern short GetAsyncKeyState(int vk);
+  [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RECT r);
+  [DllImport("user32.dll")] static extern IntPtr MonitorFromWindow(IntPtr h, uint flags);
+  [DllImport("user32.dll")] static extern bool GetMonitorInfo(IntPtr m, ref MONITORINFO i);
+  [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int i);
+  [DllImport("user32.dll")] static extern bool IsZoomed(IntPtr h);
+  [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr c);
+  [StructLayout(LayoutKind.Sequential)] public struct RECT { public int l; public int t; public int r; public int b; }
+  [StructLayout(LayoutKind.Sequential)] public struct MONITORINFO { public int size; public RECT mon; public RECT work; public uint flags; }
   [StructLayout(LayoutKind.Sequential)] public struct MSG { public IntPtr hwnd; public uint message; public IntPtr wParam; public IntPtr lParam; public uint time; public int x; public int y; }
 
   const uint EVENT_SYSTEM_FOREGROUND = 0x0003;
@@ -114,6 +125,38 @@ public static class DodoHelper {
     return "";
   }
 
+  // Full screen: the window in front covers its whole monitor and isn't just maximized (on a monitor without a taskbar a
+  // maximized window covers everything too). It looks at sizes only, three times a second, and speaks when the answer changes.
+  // Work on another monitor doesn't end it: the film is still playing on the first one.
+  static readonly string[] NotFull = { "explorer", "dodo", "electron", "shellexperiencehost", "startmenuexperiencehost", "searchhost", "searchapp", "lockapp", "textinputhost", "screenclippinghost", "snippingtool" };
+  static bool Covers(IntPtr h, out RECT mon) {
+    mon = new RECT(); RECT w; MONITORINFO i = new MONITORINFO(); i.size = Marshal.SizeOf(typeof(MONITORINFO));
+    if (h == IntPtr.Zero || !IsWindowVisible(h) || IsIconic(h) || !GetWindowRect(h, out w) || !GetMonitorInfo(MonitorFromWindow(h, 2), ref i)) return false;
+    mon = i.mon; int style = GetWindowLong(h, -16);
+    if (IsZoomed(h) && ((style & 0x00C00000) == 0x00C00000 || (style & 0x00040000) != 0)) return false;
+    return w.l <= mon.l && w.t <= mon.t && w.r >= mon.r && w.b >= mon.b;
+  }
+  static void WatchFull() {
+    try { SetThreadDpiAwarenessContext(new IntPtr(-4)); } catch (Exception) { }
+    IntPtr full = IntPtr.Zero, maybe = IntPtr.Zero; string said = "", proc = ""; uint known = 0;
+    for (;;) {
+      try {
+        IntPtr h = GetForegroundWindow(); RECT mon, was; uint pid; GetWindowThreadProcessId(h, out pid);
+        if (pid != known) { known = pid; proc = ""; try { proc = Process.GetProcessById((int)pid).ProcessName.ToLowerInvariant(); } catch (Exception) { } } // looked up once per program: it's the only slow part
+        bool shell = Array.IndexOf(NotFull, proc) >= 0, covers = !shell && Covers(h, out mon);
+        if (covers) { if (maybe == h) full = h; maybe = h; } // seen twice running, so a window passing through that size doesn't count
+        else {
+          maybe = IntPtr.Zero;
+          if (full != IntPtr.Zero && (!Covers(full, out was) || (h != full && h != IntPtr.Zero && proc != "dodo" && proc != "electron" && MonitorFromWindow(h, 2) == MonitorFromWindow(full, 2)))) full = IntPtr.Zero;
+        }
+        string say = "{\"t\":\"full\",\"on\":false}";
+        if (full != IntPtr.Zero && Covers(full, out mon)) say = "{\"t\":\"full\",\"on\":true,\"rect\":[" + mon.l + "," + mon.t + "," + (mon.r - mon.l) + "," + (mon.b - mon.t) + "]}";
+        if (say != said && !(said == "" && full == IntPtr.Zero)) { said = say; Emit(say); }
+      } catch (Exception) { }
+      Thread.Sleep(330);
+    }
+  }
+
   // Watch a single key we were told is down (the listen key, or the mouse button during a drag) and say when it is let go.
   // It looks at that key and Escape, nothing else, and only until the release.
   static void WatchKey(string id, int vk) {
@@ -150,6 +193,7 @@ public static class DodoHelper {
     Thread reader = new Thread(ReadStdin);
     reader.IsBackground = true; reader.Start();
     Emit("{\"t\":\"ready\"}");
+    Thread fuller = new Thread(WatchFull); fuller.IsBackground = true; fuller.Start();
     Report();
     MSG m;
     while (GetMessage(out m, IntPtr.Zero, 0, 0) > 0) { TranslateMessage(ref m); DispatchMessage(ref m); }

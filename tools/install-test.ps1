@@ -3,6 +3,7 @@
 #   2. He reads Documents, answers a real request typed after the real key, and his update check reaches GitHub.
 #   3. Quit, open him from the desktop shortcut, then uninstall: the program goes, his notes stay.
 #   4. Unzip the portable copy into a folder with spaces in its name and open that.
+#   5. Install the version testers already have, offer it this one, and choose "Restart to update" in his menu.
 # Runs against the real user profile (no GOFER_* settings), so only use it on a throwaway machine such as CI.
 #   powershell -File tools/install-test.ps1
 $ErrorActionPreference = 'Stop'
@@ -13,6 +14,9 @@ public static class W {
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string cls, string title);
   [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint dx, uint dy, uint d, UIntPtr e);
+  public static void RightClick(int x, int y) { SetCursorPos(x, y); System.Threading.Thread.Sleep(300); SetCursorPos(x + 1, y); System.Threading.Thread.Sleep(300); mouse_event(8, 0, 0, 0, UIntPtr.Zero); System.Threading.Thread.Sleep(60); mouse_event(16, 0, 0, 0, UIntPtr.Zero); }
 }
 "@
 $root = Split-Path $PSScriptRoot -Parent; $results = @(); $failed = 0
@@ -78,8 +82,36 @@ try {
   Check 'the portable copy opens and reads the documents, with nothing installed' ((WaitFor 'portable start' { (Starts) -ge 1 } 60) -and (WaitFor 'portable scan' { Said 'scan done: [1-9]\d* docs' } 90))
 
   Check 'nothing went wrong along the way' (-not (Said 'boot failed|init failed|engine exited|updater unavailable'))
+
+  # 5. The update. Only the address he asks is changed: the old version, its updater and this build's files are the real ones.
+  $version = (Get-Content (Join-Path $root 'package.json') -Raw | ConvertFrom-Json).version; $old = $null
+  try { $old = Invoke-RestMethod 'https://api.github.com/repos/SpacemanSR/Dodo/releases?per_page=10' -Headers $(if ($env:GH_TOKEN) { @{ Authorization = "Bearer $env:GH_TOKEN" } } else { @{} }) | Where-Object { $_.tag_name -ne "v$version" -and $_.tag_name -match '^v0\.5|^v0\.[6-9]|^v[1-9]' } | Select-Object -First 1 } catch { Write-Host "  could not list the releases: $_" }
+  if ($old) {
+    Write-Host "5. update $($old.tag_name) to v$version"
+    StopHim; Remove-Item $data -Recurse -Force -ErrorAction SilentlyContinue
+    $a = $old.assets | Where-Object { $_.name -like 'Dodo-Setup-*.exe' } | Select-Object -First 1; $was = Join-Path $env:TEMP $a.name; $ProgressPreference = 'SilentlyContinue'; Invoke-WebRequest $a.browser_download_url -OutFile $was -UseBasicParsing
+    Start-Process $was -ArgumentList '/S' -Wait; WaitFor 'the old version' { Test-Path $exe } 60 | Out-Null; Start-Sleep 2; StopHim
+    Set-Content (Join-Path (Split-Path $exe) 'resources\app-update.yml') "provider: generic`nurl: http://127.0.0.1:8765/`nupdaterCacheDirName: dodo-updater"
+    $serve = Join-Path $env:TEMP 'dodo-serve.js'; Set-Content $serve "const fs=require('fs'),p=require('path');require('http').createServer((q,r)=>{let f=p.join(process.argv[2],p.basename(decodeURIComponent(q.url.split('?')[0])));if(/\.yml$/.test(f)&&!fs.existsSync(f))f=p.join(process.argv[2],'latest.yml');console.log(q.url);fs.stat(f,(e,s)=>{if(e){r.writeHead(404);return r.end()}r.writeHead(200,{'content-length':s.size});fs.createReadStream(f).pipe(r)})}).listen(8765,'127.0.0.1')"
+    $server = Start-Process node -ArgumentList $serve, (Join-Path $root 'release') -PassThru -WindowStyle Hidden
+    $env:GOFER_DEBUG = '1'; Start-Process $exe
+    Check 'the version testers have starts and reads the documents' (WaitFor 'old scan' { Said 'scan done: [1-9]\d* docs' } 90)
+    Check 'it finds this version and downloads it' (WaitFor 'download' { Said "\[update\].*$([regex]::Escape($version)).*downloaded" } 240)
+    if ((Welcome) -ne [IntPtr]::Zero) { [W]::SetForegroundWindow((Welcome)) | Out-Null; Start-Sleep 1; [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep 2 }
+    $z = (Log | Select-String '\[zones\] \[\[(\d+),(\d+),(\d+),(\d+)\]' | Select-Object -Last 1).Matches[0].Groups; $wa = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+    $hx = $wa.X + [int]$z[1].Value + 36; $hy = $wa.Y + [int]$z[2].Value + 36; $started = { Said "Dodo starting $([regex]::Escape($version))" }
+    [W]::RightClick($hx, $hy); Start-Sleep 2; Snap 'update-menu'; [System.Windows.Forms.SendKeys]::SendWait('r')   # the only item that starts with R
+    if (-not (WaitFor 'new version (chosen by its letter)' $started 45) -and (Running)) { [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep 1; [W]::RightClick($hx, $hy); Start-Sleep 2; [System.Windows.Forms.SendKeys]::SendWait('{UP}{UP}{ENTER}') } # second from the bottom
+    Check 'Restart to update in his menu puts the new version in place and starts it' (WaitFor 'new version' $started 120)
+    Start-Sleep 8; $last = Log | Select-String 'engine init: (\d+) docs' | Select-Object -Last 1; Write-Host "  $last"
+    Check 'and he still knows his files' ($last -and [int]$last.Matches[0].Groups[1].Value -gt 0 -and (Running)); Snap 'updated'
+    Remove-Item Env:GOFER_DEBUG; Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue; StopHim
+    $un = Get-ChildItem (Split-Path $exe) -Filter 'Uninstall*.exe' | Select-Object -First 1; if ($un) { Start-Process $un.FullName -ArgumentList '/S' -Wait }; Remove-Item $was, $serve -Force -ErrorAction SilentlyContinue
+  } else { Write-Host '5. no earlier version to update from; skipped' }
+
 } catch { Write-Host "  FAIL the test itself stopped: $_"; $failed++ } finally {
-  if ($failed) { Write-Host '--- his log ---'; Log | Select-Object -Last 60 | ForEach-Object { Write-Host "  $_" } }
+  if ($server) { Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue }
+  if ($failed) { Write-Host '--- his log ---'; Log | Select-String -NotMatch '\[zones\]' | Select-Object -Last 60 | ForEach-Object { Write-Host "  $_" } }
   StopHim; Remove-Item $docs, $unz, $data -Recurse -Force -ErrorAction SilentlyContinue
 }
 if ($failed -or $results.Count -lt 18) { Write-Host "install test failed ($failed failing, $($results.Count) checks)"; exit 1 }

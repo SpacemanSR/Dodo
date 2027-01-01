@@ -23,16 +23,54 @@
   function show(s) {
     state = s;
     for (const i of switches) { i.checked = !!s.on[i.dataset.key]; }
-    const talk = switches.find((i) => i.dataset.key === 'talk'); talk.disabled = !s.can.talk; $('talkMissing').hidden = s.can.talk; $('autostartRow').hidden = !s.can.autostart;
+    const talk = switches.find((i) => i.dataset.key === 'talk'); talk.disabled = !s.can.talk; $('talkMissing').hidden = s.can.talk;
+    switches.find((i) => i.dataset.key === 'hideCapture').disabled = !s.can.hide; $('hideMissing').hidden = s.can.hide;
+    $('stepOut').textContent = s.out ? 'Come back now' : 'Step out for an hour'; $('outText').textContent = s.out ? 'He\u2019s out at the moment. His shortcut still calls him.' : 'He flies off for an hour. His shortcut still calls him.';
+    $('autostartRow').hidden = !s.can.autostart;
     if (first && s.can.autostart && $('decide').hidden) { $('decide').hidden = false; $('decide').appendChild($('autostartRow')); $('autostartText').textContent = 'Should he be on his perch when you log in? He won\u2019t be unless you say so.'; }
     document.querySelectorAll('.key').forEach((k) => { k.textContent = s.key; });
     document.querySelectorAll('[data-pace]').forEach((b) => { const on = b.dataset.pace === s.pace; b.setAttribute('aria-checked', on); b.tabIndex = on ? 0 : -1; });
-    $('folders').textContent = s.folders.length ? s.folders.join(', ') : 'Nowhere yet';
+    for (const r of keyRows) showKey(r, s.keys[r.dataset.which]);
+    list($('folders'), s.folders, 'folder-remove', 'Stop looking in ', 'Nowhere yet. Add a folder, or he has nothing to fetch.'); list($('never'), s.never, 'never-remove', 'Allow him back into ', '');
+    $('folderNote').hidden = !s.folderNote; $('folderNote').textContent = s.folderNote || '';
     const u = s.uninvited || { seen: 0, kept: 0 }; $('rate').hidden = !u.seen; $('rate').textContent = 'So far you’ve kept ' + u.kept + ' of the ' + u.seen + ' you looked at.';
     $('openLog').hidden = !s.on.searchLog;
     $('kept').textContent = s.total ? 'You’ve kept ' + s.kept + ' of his ' + s.total + ' fetches.' : 'Dodo ' + s.version;
-    if (first) $('intro').textContent = 'He lives at the right edge of your screen. Click him, or press ' + s.key + ', to send him for a file. Anything that listens or acts by itself starts off.';
+    if (first) $('intro').textContent = 'He lives at the right edge of your screen. Click him' + (s.keys.listenKey.ok ? ', or press ' + s.key + ',' : '') + ' to send him for a file. Anything that listens or acts by itself starts off.';
   }
+  // ---------- folders ----------
+  function list(ul, items, act, verb, none) {
+    ul.textContent = ''; if (!items.length && none) { const li = document.createElement('li'); li.className = 'none'; li.textContent = none; ul.appendChild(li); }
+    for (const f of items) {
+      const li = document.createElement('li'), t = document.createElement('span'), nm = document.createElement('b'), pt = document.createElement('small'), b = document.createElement('button');
+      nm.textContent = f.name; pt.textContent = f.path; pt.title = f.path; t.append(nm, pt); li.appendChild(t);
+      if (f.missing || f.count != null) { const n = document.createElement('span'); n.className = 'count'; n.textContent = f.missing ? 'Not found' : f.count.toLocaleString() + (f.count === 1 ? ' file' : ' files'); li.appendChild(n); }
+      b.type = 'button'; b.className = 'btn small'; b.textContent = 'Remove'; b.setAttribute('aria-label', verb + f.name); b.addEventListener('click', () => bridge.panelDo(act, f.path)); li.appendChild(b); ul.appendChild(li);
+    }
+  }
+  // ---------- shortcuts: press the keys you want ----------
+  const keyRows = [...document.querySelectorAll('.keyrow')]; let choosing = null;
+  function showKey(row, k) {
+    if (choosing === row) return; const b = row.querySelector('.keybtn'), w = row.querySelector('.warn'); b.textContent = k.name; b.classList.toggle('taken', !k.ok); b.classList.remove('choosing'); b.setAttribute('aria-label', row.querySelector('b').textContent + ': ' + k.name + '. Change it');
+    w.hidden = k.ok; w.textContent = k.ok ? '' : 'Another program is using this, so it won\u2019t work. Choose another.';
+  }
+  function stopChoosing(tell) { const row = choosing; if (!row) return; choosing = null; if (tell) bridge.panelKey({ which: row.dataset.which, stop: true }); if (state) showKey(row, state.keys[row.dataset.which]); }
+  const heldNow = (e) => [e.ctrlKey && 'Ctrl', e.altKey && 'Alt', e.shiftKey && 'Shift', e.metaKey && 'Win'].filter(Boolean);
+  for (const row of keyRows) {
+    const b = row.querySelector('.keybtn'), w = row.querySelector('.warn');
+    b.addEventListener('click', () => { if (choosing === row) return stopChoosing(true); stopChoosing(true); choosing = row; w.hidden = true; b.classList.add('choosing'); b.classList.remove('taken'); b.textContent = 'Press the keys you want'; bridge.panelKey({ which: row.dataset.which, start: true }); });
+    b.addEventListener('blur', () => { if (choosing === row) stopChoosing(true); });
+  }
+  document.addEventListener('keydown', async (e) => {
+    const row = choosing; if (!row) return; e.preventDefault(); e.stopImmediatePropagation();
+    const b = row.querySelector('.keybtn'), w = row.querySelector('.warn'); if (e.key === 'Escape') return stopChoosing(true); if (e.repeat) return;
+    if (['Control', 'Alt', 'AltGraph', 'Shift', 'Meta'].includes(e.key)) { b.textContent = heldNow(e).join('+') + '+\u2026'; return; }
+    const r = await bridge.panelKey({ which: row.dataset.which, press: { ctrl: e.ctrlKey, alt: e.altKey, shift: e.shiftKey, meta: e.metaKey, keyCode: e.keyCode } });
+    if (choosing !== row) return; if (r && r.ok) { stopChoosing(false); play('perk'); } else { w.textContent = (r && r.error) || 'That didn\u2019t work. Try another.'; w.hidden = false; b.textContent = 'Press the keys you want'; }
+  }, true);
+  document.addEventListener('keyup', (e) => { if (choosing && ['Control', 'Alt', 'AltGraph', 'Shift', 'Meta'].includes(e.key)) { const h = heldNow(e), b = choosing.querySelector('.keybtn'); b.textContent = h.length ? h.join('+') + '+\u2026' : 'Press the keys you want'; } }, true);
+  let reported = null; $('report').addEventListener('click', () => { const b = $('report'); b.textContent = 'Copied'; clearTimeout(reported); reported = setTimeout(() => { b.textContent = 'Copy problem report'; }, 2500); });
+
   for (const i of switches) i.addEventListener('change', () => { play(i.checked ? 'perk' : 'peer'); bridge.panelSet(i.dataset.key, i.checked); });
   document.querySelectorAll('[data-pace]').forEach((b, n, all) => {
     b.addEventListener('click', () => bridge.panelSet('pace', b.dataset.pace));

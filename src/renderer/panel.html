@@ -35,11 +35,35 @@
     </section>
 
     <section>
+      <h2>Out of your way</h2>
+      <label class="row"><span><b>Leave when something is full screen</b><small>He’s gone while a game, a film or a slide show fills his screen, and back when it ends. His shortcut still calls him.</small></span><input type="checkbox" role="switch" data-key="hideFull"></label>
+      <label class="row"><span><b>Stay out of recordings and screen shares</b><small>You see him, but he and his card don’t appear in what you record or share.</small><small id="hideMissing" class="warn" hidden>This needs Windows 10 version 2004 or later.</small></span><input type="checkbox" role="switch" data-key="hideCapture"></label>
+      <div class="row"><span><b>Need the edge of your screen?</b><small id="outText">He flies off for an hour. His shortcut still calls him.</small></span><button type="button" class="btn" data-do="step-out" id="stepOut">Step out for an hour</button></div>
+    </section>
+
+    <section id="shortcuts">
+      <h2>Shortcuts</h2>
+      <div class="row keyrow" data-which="listenKey"><span><b>Call him</b><small>Press it to get him up, and again to send him.</small><small class="warn" hidden></small></span><button type="button" class="btn keybtn"></button></div>
+      <div class="row keyrow" data-which="liveKey"><span><b>Start or end a live session</b><small class="warn" hidden></small></span><button type="button" class="btn keybtn"></button></div>
+    </section>
+
+    <section id="where">
+      <h2>Where he looks</h2>
+      <ul id="folders" class="list"></ul>
+      <button type="button" class="btn add" data-do="folder-add">Add a folder…</button>
+      <h3>Never look in here</h3>
+      <p class="about">He doesn’t read these, bring files from them, or note when you open one. When you add a folder, he forgets what he had from it and clears his logs.</p>
+      <ul id="never" class="list"></ul>
+      <button type="button" class="btn add" data-do="never-add">Add a folder to leave alone…</button>
+      <p id="folderNote" class="note" role="status" hidden></p>
+    </section>
+
+    <section>
       <h2>On this PC</h2>
       <label class="row" id="autostartRow"><span><b>Start with Windows</b><small id="autostartText">He’s on his perch when you log in.</small></span><input type="checkbox" role="switch" data-key="autostart"></label>
       <label class="row"><span><b>Keep a search log</b><small>A readable record of every search, for checking his work. <button type="button" class="link" id="openLog">Open it</button></small></span><input type="checkbox" role="switch" data-key="searchLog"></label>
-      <div class="row"><span><b>Where he looks</b><small id="folders"></small></span><button type="button" class="btn" data-do="folders">Choose folders…</button></div>
       <div class="row"><span><b>What he’s noted about you</b><small>The files you opened, and what you kept or turned down. It stays on this PC.</small></span><button type="button" class="btn" data-do="erase">Erase…</button></div>
+      <div class="row"><span><b>Something wrong with him?</b><small>Copies what’s gone wrong lately, for you to paste to whoever gave you Dodo. It leaves out file names and what you asked for.</small></span><button type="button" class="btn" data-do="report" id="report">Copy problem report</button></div>
     </section>
 
     <footer><span id="kept"></span><button type="button" class="btn main" data-do="close" id="done">Done</button></footer>

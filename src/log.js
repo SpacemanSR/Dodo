@@ -34,6 +34,12 @@ class Log {
     this.pending.clear();
     for (const f of [this.debugFile, this.debugFile + '.1', this.proposalsFile].concat(extra || [])) try { fs.unlinkSync(f); } catch (e) {}
   }
+  /* a folder he must leave alone: the lines about its files go. gofer.log and the search log mix names into every line, so those start afresh. */
+  forgetUnder(hit, extra) {
+    for (const [id, r] of this.pending) if (hit(r.path)) this.pending.delete(id);
+    for (const f of [this.debugFile, this.debugFile + '.1'].concat(extra || [])) try { fs.unlinkSync(f); } catch (e) {}
+    try { const keep = fs.readFileSync(this.proposalsFile, 'utf8').split('\n').filter((l) => { if (!l) return false; try { return !hit(JSON.parse(l).path || ''); } catch (e) { return false; } }); fs.writeFileSync(this.proposalsFile, keep.length ? keep.join('\n') + '\n' : ''); } catch (e) { /* no diary yet */ }
+  }
   outcome(id, outcome) {
     const rec = this.pending.get(id); if (!rec) return;
     rec.outcome = outcome; rec.latencyMs = Date.now() - rec.ts; this.pending.delete(id);

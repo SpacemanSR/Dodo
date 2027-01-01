@@ -29,7 +29,8 @@
 
   const listeners = {};
   const state = { title: '', context: '', tally: { seen: 0, kept: 0, unseen: 0, total: 0 }, proposals: new Map(), verdicts: new Map(), shelf: [], set: null, coming: null, shown: new Set(), live: false, lastFetch: 0, offered: false,
-    on: { carry: true, sets: true, hum: false, talk: false, semantic: true, autoMode: false, live: false, searchLog: false, autostart: false }, pace: 'moderate' };
+    keys: { listenKey: { name: 'Ctrl+Alt+B', ok: true }, liveKey: { name: 'Ctrl+Alt+L', ok: true } }, folders: ['Documents', 'Desktop', 'Downloads'].map((n, i) => ({ name: n, path: 'C:\\Users\\You\\' + n, count: [corpus.length, 0, 0][i] })), never: [], out: false,
+    on: { carry: true, sets: true, hideFull: true, hideCapture: false, hum: false, talk: false, semantic: true, autoMode: false, live: false, searchLog: false, autostart: false }, pace: 'moderate' };
   const delay = (ms) => new Promise((r) => setTimeout(r, ms));
   const toast = (msg, ms) => { const t = document.getElementById('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), ms || 2600); };
 
@@ -38,7 +39,7 @@
   const eggOf = (p) => ({ id: p.id, name: p.name, ext: p.ext, reason: p.reason, path: p.path });
   function pushShelf() { window.gofer.emit('shelf', { set: state.set ? { id: state.set.id, title: state.set.title, items: state.set.items.map(eggOf) } : null, live: state.shelf.map(eggOf) }); }
   function lift(ids) { const all = state.shelf.concat(state.set ? state.set.items : []).filter((p) => ids.includes(p.id)), keep = (p) => !ids.includes(p.id); state.shelf = state.shelf.filter(keep); if (state.set) { state.set.items = state.set.items.filter(keep); if (!state.set.items.length) state.set = null; } return all; }
-  const sheetName = () => ({ carry: !!state.on.carry, sets: !!state.on.sets, hum: !!state.on.hum, talk: false, pace: state.pace, key: 'Ctrl+Alt+B' });
+  const sheetName = () => ({ carry: !!state.on.carry, sets: !!state.on.sets, hum: !!state.on.hum, talk: false, pace: state.pace, key: state.keys.listenKey.name });
   // files you'd usually have open together, which the real app learns from your history
   const TOGETHER = [/lantern|shanty|tidal/i, /market|harvest|sponsor|podcast/i];
   function toNest(p) { state.shelf.unshift(p); state.shelf.splice(3).forEach((x) => state.verdicts.set(x.id, 'unseen')); pushShelf(); tally(); }
@@ -49,12 +50,21 @@
   }
 
   function panelState() { let kept = 0, total = 0, u = { seen: 0, kept: 0 }; for (const [id, v] of state.verdicts) { if (v === 'unseen') continue; total++; if (isYes(v)) kept++; const p = state.proposals.get(id).p; if (p.mode !== 'task' && p.mode !== 'set' && !p.invited) { u.seen++; if (isYes(v)) u.kept++; } }
-    return { on: Object.assign({}, state.on), pace: state.pace, key: 'Ctrl+Alt+B', can: { talk: true, autostart: true }, folders: ['Documents', 'Desktop', 'Downloads'], kept, total, uninvited: u, version: 'demo' }; }
+    return { on: Object.assign({}, state.on), pace: state.pace, key: state.keys.listenKey.name, keys: state.keys, out: state.out, can: { talk: true, autostart: true, hide: true }, folders: state.folders, never: state.never, folderNote: '', kept, total, uninvited: u, version: 'demo' }; }
   function panelSet(key, on) {
     if (key === 'pace') state.pace = on; else state.on[key] = on;
     if (key === 'live') window.gofer.setLive(on); if (key === 'talk' && on) toast('This demo plays his hearing back. On Windows he really listens, on your PC.', 3800);
     window.gofer.emit('settings', sheetName()); window.gofer.emit('panel', panelState()); window.gofer.emit('switched', { key, on });
   }
+  const SAYS = { erase: 'On Windows this erases his history for good, after asking.', report: 'On Windows this copies a short report of what went wrong, without file names.', log: 'On Windows this opens a plain text record of his searches.', 'folder-add': 'On Windows you choose which folders he may read.', 'never-add': 'On Windows he forgets that folder and never looks in it again.' };
+  function panelDo(what, arg) {
+    if (what === 'close') return window.gofer.emit('close-panel', {});
+    if (what === 'key') { state.keys[arg.which].name = arg.name; window.gofer.emit('settings', sheetName()); window.gofer.emit('panel', panelState()); return; }
+    if (what === 'folder-remove') { state.folders = state.folders.filter((f) => f.path !== arg); window.gofer.emit('panel', panelState()); return; }
+    if (what === 'step-out') { if (state.out) return comeBack(); state.out = true; window.gofer.emit('panel', panelState()); window.gofer.emit('close-panel', {}); window.gofer.emit('leave', {}); clearTimeout(state.home); state.home = setTimeout(comeBack, 7000); toast('On Windows he\u2019d be gone for an hour. Here he\u2019s back in a few seconds.', 4200); return; }
+    if (SAYS[what]) toast(SAYS[what], 3600);
+  }
+  function comeBack() { clearTimeout(state.home); if (!state.out) return; state.out = false; window.gofer.emit('gone', { on: false }); window.gofer.emit('panel', panelState()); }
 
   window.gofer = {
     platform: 'web',
@@ -63,7 +73,7 @@
     focus() {}, mode() {}, saveUi() {}, past() {},
     menu() { window.gofer.emit('open-panel', {}); },
     getState: async () => ({ ready: true, count: docs.length, presentTimeoutSec: 14, eyelineFrac: 0.2, firstRun: true, ...sheetName() }),
-    panelGet: async () => panelState(), panelSet, panelDo(what) { if (what === 'close') window.gofer.emit('close-panel', {}); else toast(what === 'erase' ? 'On Windows this erases his history for good, after asking.' : what === 'folders' ? 'On Windows you choose which folders he may read.' : 'On Windows this opens a plain text record of his searches.', 3600); },
+    panelGet: async () => panelState(), panelSet, panelDo, panelStateNow: panelState, left() { if (state.out) window.gofer.emit('gone', { on: true }); },
     on(ch, fn) { (listeners[ch] = listeners[ch] || []).push(fn); return () => { listeners[ch] = (listeners[ch] || []).filter((f) => f !== fn); }; },
     emit(ch, data) { (listeners[ch] || []).forEach((fn) => fn(data)); },
     async fetch(req) {
@@ -80,6 +90,7 @@
         matched: pick.matched.map((t) => q.words[t] || t), snippet: Search.bestPassage(d.text, q.terms, q.words, 260), forDoc: mode === 'task' ? null : state.title.split(' - ')[0], doc: state.title, invited: !!req.invited };
       const words = p.matched.slice(0, 3); p.reason = words.length ? 'Mentions ' + words.join(', ') : null;
       state.proposals.set(p.id, { p, d });
+      if (mode === 'task' || req.invited) { p.others = cands.slice(1).filter((x) => x.coverage > 0).slice(0, 3).map((x, i) => ({ id: p.id + '~' + (i + 1), ts: p.ts, mode, path: x.doc.path, name: x.doc.name, ext: x.doc.ext, dir: x.doc.dir, dirLabel: x.doc.dirLabel, mtime: x.doc.mtime, invited: true })); p.others.forEach((o, i) => state.proposals.set(o.id, { p: o, d: cands.slice(1).filter((x) => x.coverage > 0)[i].doc })); }
       return { found: true, proposal: p, alternativesLeft: cands.length - 1 };
     },
     async preview() { return null; },
@@ -103,6 +114,7 @@
     async decide(dec) {
       const e = state.proposals.get(dec.id); if (!e) return;
       if (dec.outcome === 'unseen' && state.live) { toNest(e.p); return; }
+      if (/~\d$/.test(dec.id)) state.verdicts.set(dec.id.replace(/~\d$/, ''), 'retry'); // another from the card was right, so this one wasn't
       state.verdicts.set(dec.id, dec.outcome); tally();
       if (dec.outcome === 'accept' || dec.outcome === 'reveal') window.gofer.emit('open-doc', e.d);
     },

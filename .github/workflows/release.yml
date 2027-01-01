@@ -100,7 +100,10 @@ jobs:
         run: node tools/test-findability.js tests/fixtures model
 
       - name: Manners tests (refusals, undo, privacy; see docs/behavior.md)
-        run: node tools/test-manners.js tests/fixtures model
+        run: |
+          node tools/test-manners.js tests/fixtures model
+          if ($LASTEXITCODE) { exit 1 }
+          node tools/test-everyday.js tests/fixtures model
 
       - name: Talk tests (recorded requests, heard on this machine)
         run: node tools/test-voice.js tests/fixtures model
@@ -124,12 +127,12 @@ jobs:
         run: node tools/smoke.js release/win-unpacked/Dodo.exe
 
       - name: Click test (real mouse and keyboard on the packaged app)
-        timeout-minutes: 9
+        timeout-minutes: 14
         shell: powershell
         run: powershell -NoProfile -ExecutionPolicy Bypass -File tools/click-test.ps1 -Exe release/win-unpacked/Dodo.exe
 
       - name: Install test (the real installer and the portable zip, the way a tester opens them)
-        timeout-minutes: 8
+        timeout-minutes: 14
         shell: powershell
         run: powershell -NoProfile -ExecutionPolicy Bypass -File tools/install-test.ps1
 

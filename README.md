@@ -15,6 +15,7 @@ He used to be called Skitter. How he behaves, and why, is in **[docs/behavior.md
 | Drag the file out of his beak, or drag his card or a nest row | Puts a copy of the file wherever you let go: a mail, a chat, an upload box, a folder |
 | Click the card | Opens the file |
 | Right-click the card | Shows it in Explorer |
+| One of the files listed under it | Opens that one instead, and he learns the first was wrong |
 | "Not this one" on the card | Goes back for the next best |
 | "Go back to…" on the card, Ctrl+Z, or type "bring it back" | Undo: returns with the last file, and doesn't count it as a wrong one |
 | He's standing there with a file you didn't ask for | Rest the pointer on him, or click him, to see it. Or don't: he'll put it away |
@@ -26,6 +27,7 @@ He used to be called Skitter. How he behaves, and why, is in **[docs/behavior.md
 | Rest the pointer on him or the nest | The names of what's in the nest open. Click one for its card; × drops it |
 | Drag him up or down | Moves his perch |
 | Rub the pointer up and down on him, quickly | It turns into a little hand, and notes float out of his beak while you scratch him. Switch on Piano notes to hear them |
+| Right-click › Step out for an hour | He flies off. He also leaves by himself while something is full screen. His shortcut still calls him |
 | He's asleep | Rest the pointer on him and he wakes. Call him and he's up at once |
 | He didn't find it | Right-click › "He missed a file", pick the file: he says why, fixes what he can, and learns |
 | Right-click him, or the tray icon | His menu: What Dodo can do, live session, bring back the last one, how often you keep what he brings |
@@ -36,9 +38,13 @@ He used to be called Skitter. How he behaves, and why, is in **[docs/behavior.md
 
 **Going on his own** (off until you switch it on). When you stay on one document for 20 s, he works out which file it is, reads it and the text around your cursor, and searches. He only goes if the match clears a bar that adjusts itself so that at least 60% of the finds you look at are ones you keep. At most one every 4 minutes.
 
-**What he reads.** Documents, Desktop and Downloads by default (Windows' real locations, including OneDrive). Text of Office, PDF, text and code files; everything else (images, video, project files) by name, and "deck", "spreadsheet", "picture", "video" etc. match those file types. Online-only OneDrive files are indexed by name without downloading them.
+**What he reads.** Documents, Desktop and Downloads by default (Windows' real locations, including OneDrive). Add and remove folders under What Dodo can do, and list the ones he should never look in. Text of Office, PDF, text and code files; everything else (images, video, project files) by name, and "deck", "spreadsheet", "picture", "video" etc. match those file types. Online-only OneDrive files are indexed by name without downloading them.
 
 **Talk.** English only. It needs a microphone, and Windows' microphone privacy setting has to allow desktop apps. It's a small model and gets some words wrong, so he corrects names against your own files and always shows you the words first.
+
+**When something breaks.** He restarts himself after a crash. Right-click › Copy problem report puts his version, switches and recent errors on your clipboard, without file names, for you to paste into an email.
+
+**Shortcuts.** Ctrl+Alt+B calls him and Ctrl+Alt+L starts a live session. Change either under What Dodo can do. If another program already uses one, he tells you.
 
 **Carry.** Windows won't let an ordinary program drop a file onto one that runs as administrator, so that one drag won't work.
 

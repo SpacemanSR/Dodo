@@ -98,13 +98,14 @@ class Context extends EventEmitter {
         let m; try { m = JSON.parse(line); } catch (e) { continue; }
         if (m.t === 'ready') { ready = true; clearTimeout(giveUp); this._mode = 'events'; this.log('context helper ready (event-driven)'); }
         else if (m.t === 'fg') this._onForeground(m.proc, m.title);
+        else if (m.t === 'full') this.emit('fullscreen', { on: !!m.on, rect: m.rect || null });
         else if (m.t === 'up') { const r = this._pending.get('w' + m.id); if (r) { this._pending.delete('w' + m.id); r(m); } }
         else if (m.t === 'text') { const r = this._pending.get(String(m.id)); if (r) { this._pending.delete(String(m.id)); r(m); } }
       }
     });
     p.stderr.on('data', (d) => { errText += d.toString(); if (errText.length > 4000) errText = errText.slice(-4000); });
     p.on('exit', (code) => {
-      clearTimeout(giveUp); this._helper = null; this._mode = 'none';
+      clearTimeout(giveUp); this._helper = null; this._mode = 'none'; this.emit('fullscreen', { on: false, rect: null });
       for (const r of this._pending.values()) r({ text: '', src: 'gone' }); this._pending.clear();
       if (this._stopped) return;
       this.log('context helper exited (' + code + ')' + (errText ? ': ' + errText.slice(0, 400) : ''));
@@ -154,11 +155,11 @@ class Context extends EventEmitter {
     });
   }
 
-  _pollClipboard() {
+  async _pollClipboard() {
     if (!this.clipboard) return;
-    let text = ''; try { text = String(this.clipboard.readText() || ''); } catch (e) { return; }
+    let text = ''; try { text = String(await this.clipboard.readText() || ''); } catch (e) { return; } // Electron answers with a promise now; without the wait he "read" the words [object Promise]
     text = text.trim(); if (text.length < 3 || text.length > 20000) return;
-    if (this.clips[0] && this.clips[0].text === text) return;
+    if (text === this.ownClip || (this.clips[0] && this.clips[0].text === text)) return; // ownClip: his problem report, which says nothing about your work
     this.clips.unshift({ text, ts: Date.now() }); this.clips = this.clips.slice(0, 10);
   }
 
