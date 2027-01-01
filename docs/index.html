@@ -39,7 +39,7 @@ nav{display:flex;flex-wrap:wrap;gap:6px 24px;align-items:center;padding:16px var
     <div class="say">
       <h1>He brings the file you were about to go looking for.</h1>
       <p>Dodo is a small bird who lives on the edge of your screen. Ask him for a file and he flies off, finds it, and lands with it in his beak.</p>
-      <div class="go"><a class="btn main" id="get" href="https://github.com/SpacemanSR/Skitter/releases">Get the beta for Windows</a><a class="btn alt" href="demo.html">Try him in your browser</a></div>
+      <div class="go"><a class="btn main" id="get" href="https://github.com/SpacemanSR/Dodo/releases">Get the beta for Windows</a><a class="btn alt" href="demo.html">Try him in your browser</a></div>
       <p class="fine" id="which">For Windows 10 and 11, 64-bit.</p>
     </div>
     <div class="pic"><canvas id="dodo" width="1200" height="1040" role="img" aria-label="Dodo, a blue bird with a yellow tail and a big yellow and red beak, standing on his perch with a file in his beak"></canvas><div class="tag">market_budget.xlsx<small>Edited Tuesday, in Projects</small></div></div>
@@ -54,7 +54,7 @@ kbd,.press{font:inherit;font-weight:600;background:light-dark(#fff1c2,#4b3f12);b
 <section class="band" id="install"><div>
   <h2>Installing takes one extra click</h2>
   <ol class="steps">
-    <li><h3>Download and open it</h3><p>The file is called Dodo-Setup. It comes from GitHub, where he still goes by his old name, Skitter.</p><p>If your browser holds the download back, choose <span class="press">Keep</span> in its downloads list.</p></li>
+    <li><h3>Download and open it</h3><p>The file is called Dodo-Setup. It comes from his page on GitHub.</p><p>If your browser holds the download back, choose <span class="press">Keep</span> in its downloads list.</p></li>
     <li><h3>Get past the Windows warning</h3><p>Windows will say it protected your PC. Choose <span class="press">More info</span>, then <span class="press">Run anyway</span>.</p><p>You see this because the beta isn’t signed yet, so Windows can’t tell who made it.</p></li>
     <li><h3>Give him time to read</h3><p>He starts with your Documents, Desktop and Downloads folders. If you have a lot of files, he may miss some until he’s finished.</p><p>You can change the folders in the window that opens.</p></li>
   </ol>
@@ -96,10 +96,10 @@ footer{padding:26px var(--pad) 34px;display:flex;flex-wrap:wrap;gap:8px 24px;col
 <section class="band" id="tell"><div>
   <h2>After a week, tell us two numbers</h2>
   <p>Right-click him and choose Send feedback. The form opens with both filled in: how many of his files you kept, and how many he brought on his own were worth keeping.</p>
-  <div class="go"><a class="btn" href="https://github.com/SpacemanSR/Skitter/issues/new?template=beta-feedback.yml">Send feedback</a><a class="btn alt" href="guide.html">Read the one-page guide</a></div>
+  <div class="go"><a class="btn" href="https://github.com/SpacemanSR/Dodo/issues/new?template=beta-feedback.yml">Send feedback</a><a class="btn alt" href="guide.html">Read the one-page guide</a></div>
   <p class="small">The form is public and needs a free GitHub account, so leave out the names of private files. No account? Reply to the person who invited you.</p>
 </div></section>
-<footer><span>Dodo is made by Mr. Interactive.</span><a href="guide.html">Guide</a><a href="privacy.html">Privacy</a><a href="https://github.com/SpacemanSR/Skitter">Source on GitHub</a></footer>
+<footer><span>Dodo is made by Mr. Interactive.</span><a href="guide.html">Guide</a><a href="privacy.html">Privacy</a><a href="https://github.com/SpacemanSR/Dodo">Source on GitHub</a></footer>
 
 <script src="creature.js"></script>
 <script>
@@ -120,7 +120,7 @@ footer{padding:26px var(--pad) 34px;display:flex;flex-wrap:wrap;gap:8px 24px;col
 
   // point the button at the newest installer, betas included, and say which one it is
   const get = document.getElementById('get'), which = document.getElementById('which');
-  fetch('https://api.github.com/repos/SpacemanSR/Skitter/releases?per_page=10').then((r) => (r.ok ? r.json() : Promise.reject())).then((list) => {
+  fetch('https://api.github.com/repos/SpacemanSR/Dodo/releases?per_page=10').then((r) => (r.ok ? r.json() : Promise.reject())).then((list) => {
     for (const r of list) {
       const a = r.assets.find((f) => /^Dodo-Setup-[\w.-]+\.exe$/.test(f.name)); if (!a) continue;
       get.href = a.browser_download_url; get.textContent = 'Download the beta for Windows';

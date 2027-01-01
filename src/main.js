@@ -186,7 +186,7 @@ function trayIcon() { try { const img = nativeImage.createFromPath(path.join(__d
 function pct(x) { return Math.round((x || 0) * 100) + '%'; }
 /* Feedback goes through the browser, on a public form, and nothing is sent until you press submit there. He fills in only
    what's in his own menu: his version, the Windows version, and how often you kept what he brought. */
-const FEEDBACK = 'https://github.com/SpacemanSR/Skitter/issues/new';
+const FEEDBACK = 'https://github.com/SpacemanSR/Dodo/issues/new';
 function feedbackUrl() {
   const sum = engineStats.summary || {}, un = sum.uninvited || { seen: 0, kept: 0 };
   return FEEDBACK + '?' + new URLSearchParams({ template: 'beta-feedback.yml', version: app.getVersion(), numbers: 'Kept ' + (sum.kept || 0) + ' of ' + (sum.total || 0) + ' fetches. On his own: kept ' + un.kept + ' of the ' + un.seen + ' looked at.',

@@ -8,13 +8,13 @@ Start step 2 first. It's the one with a waiting period.
 
 ## 1. GitHub repository (15 minutes)
 
-1. Create a **public** repository (this project's is `SpacemanSR/Skitter`; if you rename it, GitHub forwards the old address, then update `repository` in `package.json`). It has to be public for updates: installed copies check its Releases page without logging in. (If you want the code private, make a second public repo just for releases and point `repository` at that.)
+1. Create a **public** repository (this project's is `SpacemanSR/Dodo`, called Skitter until January 2027; GitHub forwards the old address as long as nobody creates a new `SpacemanSR/Skitter`). It has to be public for updates: installed copies check its Releases page without logging in. (If you want the code private, make a second public repo just for releases and point `repository` at that.)
 2. Put the repository URL in `package.json`:
    ```json
    "repository": { "type": "git", "url": "https://github.com/<you>/gofer.git" }
    ```
 3. Push this folder to it (`model/`, `node_modules/`, `release/` are ignored).
-4. **Settings › Pages** › Source: *Deploy from a branch* › Branch `main`, folder `/docs`. Your privacy policy is then at `https://spacemansr.github.io/Skitter/privacy.html`.
+4. **Settings › Pages** › Source: *Deploy from a branch* › Branch `main`, folder `/docs`. Your privacy policy is then at `https://spacemansr.github.io/Dodo/privacy.html`.
 5. Watch the first run under **Actions**. It builds unsigned, runs the tests and smoke test, and uploads a `model-lock` artifact. Download `model.lock.json` from it, commit it to the repo root. From then on every build uses exactly that model and fails if the bytes differ.
 
 ## 2. Code signing: Azure Artifact Signing (~$9.99/month)
@@ -59,10 +59,12 @@ A version with a dash, like `0.5.0-beta.1`, goes out as a pre-release. Testers g
 
 1. Merge to `main`, with the version you want in `package.json` (`npm version 0.5.0-beta.2 --no-git-tag-version` for the next one).
 2. GitHub › **Actions** › **release** › **Run workflow** › branch `main` › tick **Publish** › Run. It takes about ten minutes. Publishing is the last step, so a build that fails a test never goes out.
-3. First time only: **Settings › Pages** › *Deploy from a branch* › `main`, folder `/docs`. The download page is then at `https://spacemansr.github.io/Skitter/`. It finds the newest beta by itself.
+3. First time only: **Settings › Pages** › *Deploy from a branch* › `main`, folder `/docs`. The download page is then at `https://spacemansr.github.io/Dodo/`. It finds the newest beta by itself.
 4. First time only: check the repository's description still fits him.
 5. Download from that page on your own PC and install it before you send anyone the link.
 6. Send testers the page. Their feedback arrives under **Issues** with the label `beta`.
+
+**To send a beta to one person without publishing it:** open the latest passing run under **Actions** and download `Dodo-beta-to-send` (you need to be signed in to GitHub). It's a zip with the installer and a read-me for them. The read-me's text is in `tools/tester-note.txt`.
 
 ## 5. Cutting a full release
 

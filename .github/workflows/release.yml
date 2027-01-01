@@ -128,6 +128,11 @@ jobs:
         shell: powershell
         run: powershell -NoProfile -ExecutionPolicy Bypass -File tools/click-test.ps1 -Exe release/win-unpacked/Dodo.exe
 
+      - name: Install test (the real installer and the portable zip, the way a tester opens them)
+        timeout-minutes: 8
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tools/install-test.ps1
+
       - name: Check the signature
         if: env.AZURE_SIGNING_ACCOUNT != ''
         shell: pwsh
@@ -156,6 +161,25 @@ jobs:
           pre=(); case "$v" in *-*) pre=(--prerelease);; esac
           gh release create "v$v" "${files[@]}" --target "$GITHUB_SHA" --title "Dodo $v" --notes-file .github/release-notes.md "${pre[@]}"
           gh label create beta --description 'From a beta tester' --color FDC41F 2>/dev/null || true
+
+      - name: Put the installer and the tester's note together (only reached if everything above passed)
+        shell: pwsh
+        run: |
+          $v = node -p "require('./package.json').version"
+          New-Item -ItemType Directory -Force to-send | Out-Null
+          Copy-Item "release/Dodo-Setup-$v.exe" to-send/
+          $note = (Get-Content tools/tester-note.txt -Raw).Replace('@VERSION@', $v) -replace "`r?`n", "`r`n"
+          Set-Content 'to-send/Read me first.txt' $note -Encoding utf8 -NoNewline
+          Get-ChildItem to-send | ForEach-Object { Write-Host "$($_.Name)  $($_.Length) bytes  sha256 $((Get-FileHash $_.FullName).Hash)" }
+          Get-Content 'to-send/Read me first.txt' | Select-Object -First 12 | Write-Host
+
+      - name: Upload the package to send
+        uses: actions/upload-artifact@v6
+        with:
+          name: Dodo-beta-to-send
+          if-no-files-found: error
+          compression-level: 0
+          path: to-send/
 
       - name: Upload build
         if: always()
