@@ -967,7 +967,7 @@ body { background: linear-gradient(160deg, var(--wall-a), var(--wall-b) 55%, var
         matched: pick.matched.map((t) => q.words[t] || t), snippet: Search.bestPassage(d.text, q.terms, q.words, 260), forDoc: mode === 'task' ? null : state.title.split(' - ')[0], doc: state.title, invited: !!req.invited };
       const words = p.matched.slice(0, 3); p.reason = words.length ? 'Mentions ' + words.join(', ') : null;
       state.proposals.set(p.id, { p, d });
-      if (mode === 'task' || req.invited) { p.others = cands.slice(1).filter((x) => x.coverage > 0).slice(0, 3).map((x, i) => ({ id: p.id + '~' + (i + 1), ts: p.ts, mode, path: x.doc.path, name: x.doc.name, ext: x.doc.ext, dir: x.doc.dir, dirLabel: x.doc.dirLabel, mtime: x.doc.mtime, invited: true })); p.others.forEach((o, i) => state.proposals.set(o.id, { p: o, d: cands.slice(1).filter((x) => x.coverage > 0)[i].doc })); }
+      if (mode === 'task' || req.invited) { p.others = cands.slice(1).filter((x) => x.coverage >= cands[0].coverage * 0.4).slice(0, 3).map((x, i) => ({ id: p.id + '~' + (i + 1), ts: p.ts, mode, path: x.doc.path, name: x.doc.name, ext: x.doc.ext, dir: x.doc.dir, dirLabel: x.doc.dirLabel, mtime: x.doc.mtime, invited: true })); p.others.forEach((o, i) => state.proposals.set(o.id, { p: o, d: cands.slice(1).filter((x) => x.coverage >= cands[0].coverage * 0.4)[i].doc })); }
       return { found: true, proposal: p, alternativesLeft: cands.length - 1 };
     },
     async preview() { return null; },

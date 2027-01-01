@@ -98,6 +98,7 @@ function distance(a, b) {
   for (let i = 1; i <= a.length; i++) { const c = [i]; for (let j = 1; j <= b.length; j++) { c[j] = Math.min(p1[j] + 1, c[j - 1] + 1, p1[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) c[j] = Math.min(c[j], p2[j - 2] + 1); } p2 = p1; p1 = c; }
   return p1[b.length];
 }
+const tidy = (p) => path.normalize(String(p)).replace(/(.)[\\/]+$/, '$1').replace(/^([A-Za-z]:)$/, '$1' + path.sep); // slashes the way this system writes them, none at the end (but C:\ stays C:\)
 const clamp01 = (x) => Math.max(0, Math.min(1, x));
 const ordinal = (n) => n + (n % 10 === 1 && n % 100 !== 11 ? 'st' : n % 10 === 2 && n % 100 !== 12 ? 'nd' : n % 10 === 3 && n % 100 !== 13 ? 'rd' : 'th');
 
@@ -105,8 +106,8 @@ class Engine extends EventEmitter {
   constructor(opts) {
     super();
     this.dbFile = opts.dbFile;
-    this.roots = (opts.roots || []).filter(Boolean);
-    this.never = (opts.never || []).filter(Boolean);                                  // "never look in here"
+    this.roots = (opts.roots || []).filter(Boolean).map(tidy);
+    this.never = (opts.never || []).filter(Boolean).map(tidy);                                  // "never look in here"
     this.nameOnly = new Set((opts.nameOnly || []).map((p) => String(p).toLowerCase())); // files that brought him down once: their names are enough
     this.onReading = opts.onReading || (() => {});                                     // told which file is open, so a crash can be pinned on it
     this._spare = new Map();                                                           // find id -> the runners-up shown with it
@@ -154,7 +155,7 @@ class Engine extends EventEmitter {
   /* Where he looks, and where he never does. A folder that joins the second list takes everything he had from it along:
      the text he read, when you opened those files, and what you said about them. */
   setFolders(o) {
-    const before = this.never; if (o.roots) this.roots = o.roots.filter(Boolean); if (o.never) this.never = o.never.filter(Boolean);
+    const before = this.never; if (o.roots) this.roots = o.roots.filter(Boolean).map(tidy); if (o.never) this.never = o.never.filter(Boolean).map(tidy);
     const gone = this.db.prepare('SELECT id, path FROM docs').all().filter((r) => !this.wanted(r.path)).map((r) => r.id); this.deleteDocs(gone);
     const fresh = this.never.filter((n) => !before.some((b) => under(n, b))); if (fresh.length) this._forgetUnder(fresh);
     this.watch(); return { gone: gone.length };
