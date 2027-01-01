@@ -661,9 +661,9 @@ async function smokeTest() {
   await sleep(1500); const scr = () => js('window.__gofer.scratch()'), [bx, by] = him();
   for (let y = by - 80; y <= by + 80; y += 8) { point(bx, y); await sleep(12); } const crossed = await scr();
   const strokes = async (ms, at) => { const t1 = Date.now(); while (Date.now() - t1 < ms) { point(bx + 2, by + (at || 0) + Math.round(Math.sin((Date.now() - t1) / 45) * 10)); await sleep(10); } };
-  let loudest = 0; for (let i = 0; i < 6; i++) { await strokes(250); loudest = Math.max(loudest, (await scr()).loud); } const s1 = await scr(), p1 = await pose(), cur = await js("getComputedStyle(document.getElementById('stage')).cursor"); await shot('25-scratch'); await strokes(700, -16); await shot('26-scratch-on-the-head');
+  setFeature('hum', true); await sleep(200); let loudest = 0; for (let i = 0; i < 6; i++) { await strokes(250); loudest = Math.max(loudest, (await scr()).loud); } const s1 = await scr(), p1 = await pose(), cur = await js("getComputedStyle(document.getElementById('stage')).cursor"); await shot('25-scratch'); await strokes(700, -16); await shot('26-scratch-on-the-head');
   point(300, 500); await sleep(700); const s2 = await scr(), p2 = await pose(); await sleep(5200);
-  setFeature('hum', false); await sleep(200); let loudest3 = 0; for (let i = 0; i < 5; i++) { await strokes(240); loudest3 = Math.max(loudest3, (await scr()).loud); } const s3 = await scr(); point(300, 500); await sleep(600); setFeature('hum', true); await sleep(1600);
+  setFeature('hum', false); await sleep(200); let loudest3 = 0; for (let i = 0; i < 5; i++) { await strokes(240); loudest3 = Math.max(loudest3, (await scr()).loud); } const s3 = await scr(); point(300, 500); await sleep(600); await sleep(1600);
   log.debug('[smoke] scratch: crossing starts nothing', !crossed.on, 'scratching', s1.on, p1, 'cursor', cur, 'notes', s1.notes, 'sound', loudest > 0.05, loudest, '| hand gone', !s2.on, p2, '| muted', s3.on, 'notes', s3.notes, 'sound', loudest3 > 0, '| nothing opened', rendererMode === 'idle');
   // ---- the nest ----
   skip.length = 0; setLive(true);

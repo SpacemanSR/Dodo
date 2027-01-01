@@ -29,7 +29,7 @@
 
   const listeners = {};
   const state = { title: '', context: '', tally: { seen: 0, kept: 0, unseen: 0, total: 0 }, proposals: new Map(), verdicts: new Map(), shelf: [], set: null, coming: null, shown: new Set(), live: false, lastFetch: 0, offered: false,
-    on: { carry: true, sets: true, hum: true, talk: false, semantic: true, autoMode: false, live: false, searchLog: false, autostart: false }, pace: 'moderate' };
+    on: { carry: true, sets: true, hum: false, talk: false, semantic: true, autoMode: false, live: false, searchLog: false, autostart: false }, pace: 'moderate' };
   const delay = (ms) => new Promise((r) => setTimeout(r, ms));
   const toast = (msg, ms) => { const t = document.getElementById('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), ms || 2600); };
 

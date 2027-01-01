@@ -14,7 +14,7 @@ Start step 2 first. It's the one with a waiting period.
    "repository": { "type": "git", "url": "https://github.com/<you>/gofer.git" }
    ```
 3. Push this folder to it (`model/`, `node_modules/`, `release/` are ignored).
-4. **Settings › Pages** › Source: *Deploy from a branch* › Branch `main`, folder `/docs`. Your privacy policy is then at `https://<you>.github.io/gofer/privacy.html`. Put your contact email in `docs/privacy.html` first.
+4. **Settings › Pages** › Source: *Deploy from a branch* › Branch `main`, folder `/docs`. Your privacy policy is then at `https://spacemansr.github.io/Skitter/privacy.html`.
 5. Watch the first run under **Actions**. It builds unsigned, runs the tests and smoke test, and uploads a `model-lock` artifact. Download `model.lock.json` from it, commit it to the repo root. From then on every build uses exactly that model and fails if the bytes differ.
 
 ## 2. Code signing: Azure Artifact Signing (~$9.99/month)
@@ -60,7 +60,7 @@ A version with a dash, like `0.5.0-beta.1`, goes out as a pre-release. Testers g
 1. Merge to `main`, with the version you want in `package.json` (`npm version 0.5.0-beta.2 --no-git-tag-version` for the next one).
 2. GitHub › **Actions** › **release** › **Run workflow** › branch `main` › tick **Publish** › Run. It takes about ten minutes. Publishing is the last step, so a build that fails a test never goes out.
 3. First time only: **Settings › Pages** › *Deploy from a branch* › `main`, folder `/docs`. The download page is then at `https://spacemansr.github.io/Skitter/`. It finds the newest beta by itself.
-4. First time only: put your contact email in `docs/privacy.html` (it says `[contact email]`), and check the repository's description still fits him.
+4. First time only: check the repository's description still fits him.
 5. Download from that page on your own PC and install it before you send anyone the link.
 6. Send testers the page. Their feedback arrives under **Issues** with the label `beta`.
 

@@ -99,7 +99,7 @@ const holds = (dir, word) => fs.readdirSync(dir).filter((f) => fs.statSync(path.
 
   console.log('\nSwitches');
   const { Settings } = require('../src/settings'), sf = path.join(data2, 'settings.json');
-  let st = new Settings(sf); ok(!['talk', 'autoMode', 'searchLog'].some((k) => st.get(k)) && ['carry', 'sets', 'semantic'].every((k) => st.get(k)), 'a new copy listens to nothing, goes nowhere on his own and logs nothing');
+  let st = new Settings(sf); ok(!['hum', 'talk', 'autoMode', 'searchLog'].some((k) => st.get(k)) && ['carry', 'sets', 'semantic'].every((k) => st.get(k)), 'a new copy listens to nothing, goes nowhere on his own and logs nothing');
   st.set('talk', true); ok(fs.readFileSync(sf, 'utf8').replace(/\s/g, '') === '{"talk":true}', 'only what you changed is written down');
   fs.writeFileSync(sf, JSON.stringify({ autoMode: true, searchLog: true, semantic: false })); st = new Settings(sf); ok(st.get('autoMode') && st.get('searchLog') && !st.get('semantic'), 'someone upgrading keeps the switches they had');
 

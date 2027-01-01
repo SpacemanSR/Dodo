@@ -42,7 +42,7 @@ He may go looking on his own. He may not show you anything on his own.
 
 | Starts on | Starts off |
 |---|---|
-| Carry, The Set, search by meaning, piano notes when you scratch him | Talk, going looking on his own, live sessions, the search log, starting with Windows |
+| Carry, The Set, search by meaning | Piano notes, Talk, going looking on his own, live sessions, the search log, starting with Windows |
 
 - **What he does from the start,** because fetching depends on it: he indexes the folders you allow, notices which of your files you open and when, and glances at the document in front when you send him. Rule 3 says what becomes of that.
 - **He offers once.** After you've kept ten of his files, he asks whether to go looking on his own. He asks inside the box you just opened, never by interrupting, and never again whatever you answer.
@@ -51,11 +51,11 @@ He may go looking on his own. He may not show you anything on his own.
 
 ## A scratch
 
-Rub the pointer up and down on him, quickly, and it turns into a little hand. He shuts his eyes, leans into it, and hums: one piano note out of his beak for every stroke. After a few seconds he melts. Take the hand away and he sighs.
+Rub the pointer up and down on him, quickly, and it turns into a little hand. He shuts his eyes, leans into it, and sings: one note floats out of his beak for every stroke. After a few seconds he melts. Take the hand away and he sighs.
 
 - **It's the one thing he does that has no job.** It fetches nothing, opens nothing and teaches him nothing, and only you can start it. That is why it doesn't break the idea above: he never asks for it.
 - **It can't happen by accident.** A pointer crossing him never turns back on itself three times in under a second. Pressing the button is still a click.
-- **The sound is quiet and yours to switch off** (*Piano notes*). It's the only sound he ever makes. The notes still float without it.
+- **The notes are silent until you switch the sound on** (*Piano notes*). It's soft, and it's the only sound he ever makes.
 
 ## The three tools
 

@@ -14,7 +14,7 @@ function defaults() {
     // the three tools (see docs/behavior.md)
     carry: true,                // drag a file straight out of his beak, the card or the nest
     sets: true,                 // "bring me the Riverfest stuff" brings everything that belongs together
-    hum: true,                  // a quiet piano note for each stroke when you scratch him; off, the notes float silently
+    hum: false,                 // hear a soft piano note for each stroke when you scratch him; off, the notes float silently
     talk: false,                // hold the listen key and speak; heard on this computer, never saved
     autoCooldownMin: 4,         // minimum minutes between flights of his own
     autoSettleSec: 20,          // how long you stay in one window before it counts as "working on it"

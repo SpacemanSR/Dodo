@@ -66,7 +66,7 @@ child.on('exit', (code) => {
     ['a scratch: quick strokes bring the hand, the notes and the piano; crossing him does not; leaving ends it', saw(/scratch: crossing starts nothing true scratching true bliss cursor none notes [2-9]\d* sound true [\d.]+ \| hand gone true sigh .*nothing opened true/)],
     ['a scratch with Piano notes off floats notes in silence', saw(/muted true notes [1-9]\d* sound false/)],
     ['the count keeps "never looked at" apart from "no"', (() => { const m = log.match(/"uninvited":\{"seen":(\d+),"kept":(\d+),"unseen":(\d+)/); return !!m && +m[1] === 1 && +m[2] === 0 && +m[3] >= 1; })()],
-    ['quiet by default: Talk, his own trips, live sessions, the log and auto-start are off', (() => { const m = log.match(/panel: starts as (\{.*?\})/); if (!m) return false; const s = JSON.parse(m[1]); return s.carry && s.sets && s.hum && s.semantic && !s.talk && !s.autoMode && !s.live && !s.searchLog && !s.autostart; })()],
+    ['quiet by default: piano notes, Talk, his own trips, live sessions, the log and auto-start are off', (() => { const m = log.match(/panel: starts as (\{.*?\})/); if (!m) return false; const s = JSON.parse(m[1]); return s.carry && s.sets && !s.hum && s.semantic && !s.talk && !s.autoMode && !s.live && !s.searchLog && !s.autostart; })()],
     ['the panel: clicking a switch changes it and saves it', saw(/after two clicks \{.*"talk":true.*"searchLog":true.*\} saved \[true,true\]/)],
     ['Talk: a tap of the key never opens the microphone', saw(/a tap only opens the box true mic stayed off true/)],
     ['Talk: he hears the request, gets the name right, and still waits for go', saw(/mic on while held true off after true heard "bring me the riverfest stuff" still waiting for go true/)],
