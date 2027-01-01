@@ -858,11 +858,14 @@ async function smokeTest() {
   log.debug('[smoke] offer: shown once', o1 && !o2, 'still off until you say so', !settings.get('autoMode'));
   await refreshStats();
   log.debug('[smoke] stats', JSON.stringify({ count: engineStats.count, semantic: engineStats.semantic, embedded: engineStats.embeddedChunks, summary: engineStats.summary }));
-  await smokeEveryday({ shot, js, sleep, until, point, him, press, panelShot: (n) => pshot(n) });
+  try { await smokeEveryday({ shot, sleep, until, point, him, press, panelShot: (n) => pshot(n) }); } catch (e) { log.debug('[smoke] everyday stopped:', e.stack || e.message); }
   app.quit();
 }
 /* the second half: runners-up, stepping out, shortcuts, folders, crashes and the report */
-async function smokeEveryday({ shot, js, sleep, until, point, him, press, panelShot }) {
+async function smokeEveryday({ shot, sleep, until, point, him, press, panelShot }) {
+  // a window that has crashed never answers, so no question waits for ever
+  const js = (code) => (win && !win.isDestroyed() ? Promise.race([win.webContents.executeJavaScript(code).catch((e) => log.debug('[smoke] js error', e.message)), sleep(8000).then(() => null)]) : Promise.resolve(null));
+  const still = await js("matchMedia('(prefers-reduced-motion: reduce)').matches"); log.debug('[smoke] this PC asks for less motion:', still);
   const opened = [], realOpen = shell.openPath; shell.openPath = async (p) => { opened.push(path.basename(p)); return ''; };
   const ask = async (q) => { await until('idle', 120); await sleep(300); js('window.__gofer.runTrip(\'task\', ' + JSON.stringify(q) + ', [])'); await sleep(1000); const ok = await until('present', 100); await sleep(700); return ok; };
   const name = () => js("document.getElementById('cardName').textContent"), esc = () => js("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))");
@@ -873,13 +876,14 @@ async function smokeEveryday({ shot, js, sleep, until, point, him, press, panelS
   const h = await engine.call('history', { limit: 4 }), verdict = (n) => (h.find((r) => path.basename(r.path) === n) || {}).outcome;
   log.debug('[smoke] runners-up: listed', list.length, 'opened the one clicked', opened.length === 1 && opened[0] === list[0], 'it was right', verdict(list[0]) === 'accept', 'the first was not', verdict(first) === 'retry');
   // full screen
-  await until('idle', 60); await sleep(600); context.emit('fullscreen', { on: true, rect: null }); const left = await wait(() => !shown(), 2500); await sleep(500); const still = await js('window.__gofer.out()');
+  await until('idle', 60); await sleep(600); context.emit('fullscreen', { on: true, rect: null }); const left = await wait(() => !shown(), 2500); await sleep(500); const parked = await js('window.__gofer.out()');
   listenPressed(); listenReleased(); const came = await wait(() => shown() && rendererMode === 'ask', 2500); await sleep(500); await shot('41-called-in');
   await js("(() => { const i = document.getElementById('askInput'); i.value = 'market budget'; i.dispatchEvent(new Event('input', { bubbles: true })); })()"); await press('askGo'); const did = await until('present', 90); await sleep(3200); const stayed = shown(); await esc(); const again = await wait(() => !shown(), 6000);
   context.emit('fullscreen', { on: false, rect: null }); const back = await wait(shown, 2500); await sleep(3200); await shot('42-back');
-  log.debug('[smoke] full screen: he left', left, 'and stopped drawing', still.gone && still.parked, 'came when called', came, 'did the job', did, 'stayed while I looked', stayed, 'left again', again, 'back when it ended', back, await js('window.__gofer.pose()'));
+  log.debug('[smoke] full screen: he left', left, 'and stopped drawing', !!parked && parked.gone && parked.parked, 'came when called', came, 'did the job', did, 'stayed while I looked', stayed, 'left again', again, 'back when it ended', back, await js('window.__gofer.pose()'));
   // step out, come back
-  const say = () => buildMenu().items.map((i) => i.label).filter((l) => /Step out|Come back/.test(l)).join(); const before = say(); buildMenu().items.find((i) => i.label === 'Step out for an hour').click(); await sleep(900); await shot('43-stepping-out'); const flew = shown(); const went = await wait(() => !shown(), 4000), during = say();
+  const say = () => buildMenu().items.map((i) => i.label).filter((l) => /Step out|Come back/.test(l)).join(); const before = say(); buildMenu().items.find((i) => i.label === 'Step out for an hour').click(); await sleep(900); await shot('43-stepping-out'); const flew = shown() || still; // asked for less motion, he's simply gone
+  const went = await wait(() => !shown(), 4000), during = say();
   buildMenu().items.find((i) => i.label === 'Come back now').click(); const home = await wait(shown, 1500); await sleep(900); await shot('44-coming-back'); await sleep(2200); log.debug('[smoke] step out: menu', before, '/', during, 'flew off first', flew, 'gone', went, 'back at once', home, 'resting', await js('window.__gofer.state()'), await js('window.__gofer.where()[4]'));
   // shortcuts, in the real panel with real key presses
   openPanel(); await sleep(1500); const pjs = (c) => panel.webContents.executeJavaScript(c).catch((e) => log.debug('[smoke] panel js error', e.message)), pick = (w) => pjs("(() => { const b = document.querySelector('.keyrow[data-which=" + w + "] .keybtn'); b.scrollIntoView({ block: 'center' }); b.focus(); b.click(); })()"), row = (w) => pjs("(() => { const r = document.querySelector('.keyrow[data-which=" + w + "]'), x = r.querySelector('.warn'); return [r.querySelector('.keybtn').textContent, x.hidden ? '' : x.textContent]; })()");
@@ -896,7 +900,7 @@ async function smokeEveryday({ shot, js, sleep, until, point, him, press, panelS
   log.debug('[smoke] folders: counted', c0, 'fewer after', c1 < c0, 'brings nothing from it', gone, 'listed', shownNever, 'explains', /never to look/.test(note), 'logs cleared', wiped, 'all back', count() === c0);
   nativeTheme.themeSource = 'dark'; await sleep(300); await pjs("document.getElementById('shortcuts').scrollIntoView()"); await sleep(200); await panelShot('50-panel-dark-lower'); nativeTheme.themeSource = 'system'; panel.close(); await sleep(400);
   // his window crashes
-  const old = win; old.webContents.forcefullyCrashRenderer(); const reborn = await wait(() => win && win !== old && win.isVisible(), 6000); await sleep(1700); const sorry = await js("document.getElementById('status').textContent"); await shot('51-fell-off'); const works = await ask('market budget'), which = await name(); await esc(); await until('idle', 60);
+  log.debug('[smoke] crashing his window'); const old = win; old.webContents.forcefullyCrashRenderer(); const reborn = await wait(() => win && win !== old && win.isVisible(), 6000); await sleep(1700); const sorry = await js("document.getElementById('status').textContent"); await shot('51-fell-off'); const works = await ask('market budget'), which = await name(); await esc(); await until('idle', 60);
   log.debug('[smoke] crash: a new window', reborn, 'says', JSON.stringify(sorry), 'and works', works && which === 'market_budget.xlsx');
   // his search crashes while I'm asking, and again over one file
   const pid = engine.child.pid; await sleep(300); process.kill(pid); await sleep(80); const through = await ask('riverfest run of show'), brought = await name(); await esc(); await until('idle', 60);

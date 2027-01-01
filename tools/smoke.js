@@ -42,6 +42,7 @@ child.on('exit', (code) => {
   const grab = (re) => lines.filter((l) => re.test(l)).map((l) => l.slice(25));
   console.log('\n--- what happened ---');
   grab(/engine init|scan done|embedder|context helper|\[ctx\]|fetch task|presenting after|\[smoke\] (stats|talk)|openedAfter|failed|error/i).slice(0, 50).forEach((l) => console.log('  ' + l));
+  grab(/\[smoke\] (this PC|runners|full screen|step out|shortcut|folders|crash|search crash|copied|report|everyday|js error|panel js)|main un|renderer gone|overlay frozen|engine exited|\[out\]|\[full\]/).forEach((l) => console.log('  ' + l.slice(0, 600)));
   const saw = (re) => re.test(log);
   const net = fs.existsSync(netLog) ? fs.readFileSync(netLog, 'utf8') : null, asked = net == null ? null : [...new Set((net.match(/"url":"[^"]+"/g) || []).map((x) => x.slice(7, -1)))].filter((u) => /^(https?|wss?):/.test(u));
   const strays = asked && asked.filter((u) => !/^https:\/\/(api\.)?github\.com\//.test(u)); if (asked) console.log('  addresses asked for: ' + (asked.join(', ') || 'none'));
@@ -95,5 +96,6 @@ child.on('exit', (code) => {
   const helper = /context helper ready \(event-driven\)/.test(log) ? 'event-driven (window events + cursor text)' : /falling back to polling|context helper exited/.test(log) ? 'fallback (titles only)' : 'not observed';
   console.log('  INFO context helper: ' + helper + (process.platform === 'win32' ? '' : ' (Windows only)'));
   console.log('\nscreenshots + log: ' + shots);
+  if (!ok) { console.log('\n--- the end of his log ---'); lines.filter((l) => !/\[zones\]/.test(l)).slice(-40).forEach((l) => console.log('  ' + l.slice(11, 500))); }
   process.exit(ok && code === 0 ? 0 : 1);
 });
