@@ -7,6 +7,14 @@
 #   powershell -File tools/install-test.ps1
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+Add-Type @"
+using System; using System.Runtime.InteropServices;
+public static class W {
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string cls, string title);
+  [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+}
+"@
 $root = Split-Path $PSScriptRoot -Parent; $results = @(); $failed = 0
 function Check($name, $ok) { $script:results += $name; if ($ok) { Write-Host "  PASS $name" } else { Write-Host "  FAIL $name"; $script:failed++ } }
 function WaitFor($what, $test, $seconds) { $t = Get-Date; while (((Get-Date) - $t).TotalSeconds -lt $seconds) { if (& $test) { return $true }; Start-Sleep -Milliseconds 400 }; Write-Host "  (gave up on: $what)"; return $false }
@@ -14,6 +22,8 @@ $data = Join-Path $env:APPDATA 'Dodo'; $logFile = Join-Path $data 'gofer.log'
 function Log { if (Test-Path $logFile) { @(Get-Content $logFile -Encoding UTF8) } else { @() } }
 function Said($pattern) { [bool](Log | Select-String $pattern) }
 function Starts { @(Log | Select-String 'Dodo starting').Count }
+# by its title: asking a process for its main window gives his see-through overlay instead
+function Welcome { $h = [W]::FindWindow([NullString]::Value, 'What Dodo can do'); if ($h -ne [IntPtr]::Zero -and [W]::IsWindowVisible($h)) { $h } else { [IntPtr]::Zero } }
 function Running { @(Get-Process Dodo -ErrorAction SilentlyContinue).Count -gt 0 }
 function StopHim { Get-Process Dodo -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue; WaitFor 'him to stop' { -not (Running) } 15 | Out-Null; Start-Sleep 2 }
 function Snap($name) { try { $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $im = New-Object System.Drawing.Bitmap $b.Width, $b.Height; $gr = [System.Drawing.Graphics]::FromImage($im); $gr.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size); $d = Join-Path $root 'smoke-shots'; New-Item -ItemType Directory -Force $d | Out-Null; $im.Save((Join-Path $d "install-$name.png")); $gr.Dispose(); $im.Dispose() } catch { Write-Host "snap failed: $_" } }
@@ -24,7 +34,10 @@ $zip = Get-ChildItem (Join-Path $root 'release\*portable.zip') | Select-Object -
 $docs = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'Dodo install test'; $unz = Join-Path $env:TEMP 'Dodo portable test'
 $shell = New-Object -ComObject WScript.Shell; $deskLnk = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Dodo.lnk'; $menuLnk = Join-Path ([Environment]::GetFolderPath('Programs')) 'Dodo.lnk'
 try {
-  StopHim; Check 'this PC has never seen him' (-not (Test-Path $data))
+  StopHim
+  if (Test-Path $data) { Write-Host '  left by the earlier tests, cleared now:'; Get-ChildItem $data -Force | Select-Object -First 20 | ForEach-Object { Write-Host "    $($_.Name)" } }
+  Check 'the earlier tests kept their notes to themselves' (-not (Test-Path (Join-Path $data 'gofer.db')) -and -not (Test-Path (Join-Path $data 'settings.json')))
+  Remove-Item $data -Recurse -Force -ErrorAction SilentlyContinue
   New-Item -ItemType Directory -Force $docs | Out-Null; Copy-Item (Join-Path $root 'tests\fixtures\Documents\*') $docs -Recurse -Force
 
   Write-Host "1. open $($setup.Name) ($([math]::Round($setup.Length / 1MB)) MB)"
@@ -33,7 +46,7 @@ try {
   Check 'there is a desktop shortcut and a Start menu entry' ((Test-Path $deskLnk) -and (Test-Path $menuLnk))
   $exe = if (Test-Path $deskLnk) { $shell.CreateShortcut($deskLnk).TargetPath } else { '' }; Write-Host "  installed at: $exe"
   Check 'the shortcut points at the installed program' ($exe -and (Test-Path $exe) -and $exe.StartsWith($env:LOCALAPPDATA))
-  Check 'his welcome window opens' (WaitFor 'panel' { @(Get-Process Dodo -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle -eq 'What Dodo can do' }).Count -gt 0 } 30)
+  Check 'his welcome window opens' (WaitFor 'welcome window' { (Welcome) -ne [IntPtr]::Zero } 30)
   Snap 'first-run'
   Check 'he does not add himself to Windows start-up' (-not ((Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -ErrorAction SilentlyContinue).PSObject.Properties | Where-Object { "$($_.Name) $($_.Value)" -match 'dodo' }))
 
@@ -41,7 +54,8 @@ try {
   Check 'he reads the documents on this PC' (WaitFor 'scan' { Said 'scan done: [1-9]\d* docs' } 90)
   Check 'search by meaning loads from inside the package' (WaitFor 'embedder' { Said 'embedder ready' } 60)
   Check 'the Windows helper starts' (WaitFor 'helper' { Said 'context helper ready' } 30)
-  Get-Process Dodo -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle -eq 'What Dodo can do' } | ForEach-Object { $shell.AppActivate($_.Id) | Out-Null }; Start-Sleep 1; [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep 2
+  [W]::SetForegroundWindow((Welcome)) | Out-Null; Start-Sleep 1; [System.Windows.Forms.SendKeys]::SendWait('{ESC}')
+  Check 'Esc closes the welcome window' (WaitFor 'it to close' { (Welcome) -eq [IntPtr]::Zero } 8)
   [System.Windows.Forms.SendKeys]::SendWait('^%b'); WaitFor 'ask box' { Said '\[mode\] ask' } 8 | Out-Null; Start-Sleep 1
   [System.Windows.Forms.SendKeys]::SendWait('market budget{ENTER}')
   Check 'asked for a file, he lands with one' (WaitFor 'landing' { Said '\[mode\] present' } 25); Snap 'first-fetch'
@@ -68,5 +82,5 @@ try {
   if ($failed) { Write-Host '--- his log ---'; Log | Select-Object -Last 60 | ForEach-Object { Write-Host "  $_" } }
   StopHim; Remove-Item $docs, $unz, $data -Recurse -Force -ErrorAction SilentlyContinue
 }
-if ($failed -or $results.Count -lt 17) { Write-Host "install test failed ($failed failing, $($results.Count) checks)"; exit 1 }
+if ($failed -or $results.Count -lt 18) { Write-Host "install test failed ($failed failing, $($results.Count) checks)"; exit 1 }
 Write-Host "install test passed ($($results.Count) checks)"
